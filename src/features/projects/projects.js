@@ -74,10 +74,107 @@ export async function joinProject(code) {
 }
 
 export async function getUserProjects(userId) {
-    return supabase
+    const primary = await supabase
         .from("project_members")
-        .select("role, projects(id, name, description, join_code, created_by)")
+        .select("role, joined_at, projects(id, name, description, join_code, created_by, created_at)")
         .eq("user_id", userId);
+
+    const rows = primary.error
+        ? await supabase
+              .from("project_members")
+              .select("role, projects(id, name, description, join_code, created_by)")
+              .eq("user_id", userId)
+        : primary;
+
+    if (rows.error || !rows.data || rows.data.length === 0) {
+        return rows;
+    }
+
+    const validRows = rows.data.filter((row) => row.projects?.id != null);
+    const projectIds = validRows.map((row) => row.projects.id);
+
+    const [membersByProject, postsRes, messagesRes] = await Promise.all([
+        Promise.all(
+            projectIds.map(async (projectId) => {
+                const { data, error } = await supabase.rpc("get_project_members", {
+                    p_project_id: projectId,
+                });
+                return { projectId, members: error ? null : data || [] };
+            })
+        ),
+        supabase
+            .from("posts")
+            .select("project_id, created_at")
+            .in("project_id", projectIds)
+            .order("created_at", { ascending: false }),
+        supabase
+            .from("messages")
+            .select("project_id, created_at")
+            .in("project_id", projectIds)
+            .order("created_at", { ascending: false }),
+    ]);
+
+    const memberMetaMap = new Map();
+    for (const entry of membersByProject) {
+        const list = entry.members;
+        const count = list && list.length > 0 ? list.length : 1;
+        let latestJoin = null;
+        if (list) {
+            for (const m of list) {
+                const ts = m.member_joined_at || m.joined_at;
+                if (ts && (!latestJoin || new Date(ts) > new Date(latestJoin))) {
+                    latestJoin = ts;
+                }
+            }
+        }
+        memberMetaMap.set(entry.projectId, { count, latestJoin });
+    }
+
+    const latestActivityMap = new Map();
+    const recordActivity = (projectId, timestamp) => {
+        if (!projectId || !timestamp) return;
+        const prev = latestActivityMap.get(projectId);
+        if (!prev || new Date(timestamp) > new Date(prev)) {
+            latestActivityMap.set(projectId, timestamp);
+        }
+    };
+
+    if (!postsRes.error && Array.isArray(postsRes.data)) {
+        for (const post of postsRes.data) {
+            recordActivity(post.project_id, post.created_at);
+        }
+    }
+    if (!messagesRes.error && Array.isArray(messagesRes.data)) {
+        for (const msg of messagesRes.data) {
+            recordActivity(msg.project_id, msg.created_at);
+        }
+    }
+
+    const enriched = validRows.map((row) => {
+        const proj = row.projects;
+        const memberMeta = memberMetaMap.get(proj.id) || { count: 1, latestJoin: null };
+        const candidates = [
+            proj.created_at,
+            row.joined_at,
+            memberMeta.latestJoin,
+            latestActivityMap.get(proj.id),
+        ].filter(Boolean);
+
+        let updatedAt = null;
+        for (const ts of candidates) {
+            if (!updatedAt || new Date(ts) > new Date(updatedAt)) {
+                updatedAt = ts;
+            }
+        }
+
+        return {
+            ...row,
+            memberCount: memberMeta.count,
+            updatedAt,
+        };
+    });
+
+    return { data: enriched, error: null };
 }
 
 export async function renameProject(projectId, name) {
