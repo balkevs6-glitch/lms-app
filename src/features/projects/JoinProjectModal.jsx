@@ -162,6 +162,6 @@ const styles = {
         border: `1.5px solid ${colors.primary}`,
         borderRadius: 8,
         cursor: "pointer",
-        boxShadow: shadows.buttonPrimary,
+        boxShadow: shadows.buttonSecondary,
     },
 };

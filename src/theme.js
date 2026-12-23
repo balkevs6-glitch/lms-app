@@ -33,16 +33,26 @@ export const lightTheme = {
     borderSubtle: "#ECEEF1",  // Internal table row dividers
     borderStrong: "#C3C6CC",  // Hovered secondary borders
 
+    // Dark Obsidian Top Header Tokens (high-contrast header over light workspace)
+    headerBg: "#1D1F23",
+    headerSurface: "#26292E",
+    headerSurfaceHover: "#2E3239",
+    headerBorder: "#383C44",
+    headerBorderStrong: "#4C515C",
+    headerText: "#F2F3F5",
+    headerMuted: "#9BA0AA",
+    headerAvatarBg: "#383C44",
+
     // Brand / Primary Accent (Meteorite Obsidian & Graphite)
     brandInk: "#111215",
-    primary: "#141518",       // Obsidian black ink, borders, active underline, focus anchor
-    primaryHover: "#000000",  // Deep black hover
+    primary: "#1C1E22",       // Solid obsidian CTA (+ Create Project), active underline, focus anchor
+    primaryHover: "#111216",  // Deep black hover
     primarySoft: "#EAEBEF",   // Darker-white / light-gray soft pill fill
-    primaryRing: "rgba(20, 21, 24, 0.14)",
+    primaryRing: "rgba(28, 30, 34, 0.14)",
 
     // Neutral Mineral Role & Status Accents (Darker White / Light Gray & Mineral Jade)
-    maintainerTeal: "#3A3D45",      // Dark mineral graphite text (replaces warm brown)
-    maintainerSoft: "#EAEBEF",      // Darker-white / light-gray pill bg (replaces light brown)
+    maintainerTeal: "#3A3D45",      // Dark mineral graphite text
+    maintainerSoft: "#EAEBEF",      // Darker-white / light-gray pill bg
     maintainerBorder: "#D4D6DC",    // Clean light-gray pill border
     contributorDot: "#3D7A5E",      // Muted olivine / mineral jade dot
     contributorSoft: "#EDF5F0",     // Soft jade pill bg
@@ -86,9 +96,9 @@ export const lightTheme = {
   shadows: {
     card: "0 1px 2px rgba(20, 21, 24, 0.04), 0 1px 3px rgba(20, 21, 24, 0.02)",
     cardHover: "0 6px 18px rgba(20, 21, 24, 0.07), 0 1px 3px rgba(20, 21, 24, 0.04)",
-    headerControl: "0 1px 3px rgba(20, 21, 24, 0.06), 0 1px 1px rgba(20, 21, 24, 0.03)",
+    headerControl: "0 1px 3px rgba(0, 0, 0, 0.24)",
     buttonSecondary: "0 1px 2px rgba(20, 21, 24, 0.05)",
-    buttonPrimary: "0 1px 3px rgba(20, 21, 24, 0.10)",
+    buttonPrimary: "0 2px 6px rgba(20, 21, 24, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
     popover: "0 14px 32px rgba(20, 21, 24, 0.12), 0 2px 6px rgba(20, 21, 24, 0.05)",
     modal: "0 24px 56px rgba(20, 21, 24, 0.18), 0 4px 12px rgba(20, 21, 24, 0.06)",
   },
@@ -120,6 +130,15 @@ export const darkTheme = {
     border: "#292C33",
     borderSubtle: "#21242A",
     borderStrong: "#3C404A",
+
+    headerBg: "#131519",
+    headerSurface: "#1E2127",
+    headerSurfaceHover: "#262A32",
+    headerBorder: "#30343E",
+    headerBorderStrong: "#444956",
+    headerText: "#F2F3F5",
+    headerMuted: "#8F949E",
+    headerAvatarBg: "#30343E",
 
     brandInk: "#F5F6F8",
     primary: "#E6E7EB",

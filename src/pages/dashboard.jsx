@@ -230,7 +230,7 @@ function ToastStack({ toasts, onDismiss }) {
   );
 }
 
-function MetallicLogo({ size = 22 }) {
+function MetallicLogo({ size = 22, color = colors.brandInk }) {
   return (
     <svg
       className="ramp-metallic-logo"
@@ -238,7 +238,7 @@ function MetallicLogo({ size = 22 }) {
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={colors.brandInk}
+      stroke={color}
       strokeWidth="2.1"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -263,68 +263,30 @@ function MineralHeaderBanner() {
       aria-hidden="true"
     >
       <defs>
-        {/* Light Mineral Alabaster & Cool Neutral Light-Gray Surface */}
+        {/* Deep Obsidian Charcoal Surface */}
         <linearGradient id={`mineralBase-${uid}`} x1="0" y1="0" x2="1440" y2="72" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FAFAFB" />
-          <stop offset="38%" stopColor="#F3F4F6" />
-          <stop offset="72%" stopColor="#ECEEF1" />
-          <stop offset="100%" stopColor="#F5F6F8" />
+          <stop offset="0%" stopColor="#1B1D21" />
+          <stop offset="45%" stopColor="#1E2025" />
+          <stop offset="100%" stopColor="#1A1C20" />
         </linearGradient>
 
-        {/* Subtle silver-quartz sheen */}
-        <radialGradient id={`mineralSheen-${uid}`} cx="0.72" cy="0.18" r="0.45">
-          <stop offset="0%" stopColor="#E1E3E8" stopOpacity="0.42" />
-          <stop offset="55%" stopColor="#E9EBEE" stopOpacity="0.16" />
-          <stop offset="100%" stopColor="#F3F4F6" stopOpacity="0" />
+        {/* Subtle basalt mineral sheen */}
+        <radialGradient id={`mineralSheen-${uid}`} cx="0.65" cy="0.2" r="0.5">
+          <stop offset="0%" stopColor="#353942" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#1D1F23" stopOpacity="0" />
         </radialGradient>
 
-        {/* Faceted stone ridge — light neutral gray */}
+        {/* Subtle dark stone facets */}
         <linearGradient id={`stoneFacetA-${uid}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#E3E5EA" stopOpacity="0.54" />
-          <stop offset="100%" stopColor="#D7DAE0" stopOpacity="0.18" />
-        </linearGradient>
-
-        {/* Faceted stone ridge — darker white & pale pewter */}
-        <linearGradient id={`stoneFacetB-${uid}`} x1="1" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#DCDFE5" stopOpacity="0.48" />
-          <stop offset="100%" stopColor="#EFEFF2" stopOpacity="0.10" />
+          <stop offset="0%" stopColor="#2B2F37" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#1F2227" stopOpacity="0.06" />
         </linearGradient>
       </defs>
 
-      {/* Luminous light-gray mineral base */}
       <rect width="1440" height="72" fill={`url(#mineralBase-${uid})`} />
       <rect width="1440" height="72" fill={`url(#mineralSheen-${uid})`} />
-
-      {/* Subtle crystalline meteorite-inspired stone facets (light-mode key) */}
-      <polygon points="0,72 190,14 360,72" fill={`url(#stoneFacetA-${uid})`} />
-      <polygon points="240,72 470,8 640,72" fill={`url(#stoneFacetB-${uid})`} />
-      <polygon points="860,72 1060,12 1245,72" fill={`url(#stoneFacetA-${uid})`} />
-      <polygon points="1090,72 1290,4 1440,56 1440,72" fill={`url(#stoneFacetB-${uid})`} />
-
-      {/* Fine quartz vein highlight lines */}
-      <path
-        d="M190 14L312 52L470 8"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeOpacity="0.7"
-        strokeWidth="1"
-      />
-      <path
-        d="M1060 12L1184 48L1290 4"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeOpacity="0.65"
-        strokeWidth="1"
-      />
-
-      {/* Faint silver-graphite mineral specks */}
-      <circle cx="96" cy="22" r="1.1" fill="#8A8E96" fillOpacity="0.28" />
-      <circle cx="288" cy="18" r="1.4" fill="#565B64" fillOpacity="0.22" />
-      <circle cx="520" cy="30" r="1" fill="#8A8E96" fillOpacity="0.24" />
-      <circle cx="748" cy="16" r="1.2" fill="#8A8E96" fillOpacity="0.22" />
-      <circle cx="944" cy="24" r="1.3" fill="#565B64" fillOpacity="0.22" />
-      <circle cx="1164" cy="18" r="1.1" fill="#8A8E96" fillOpacity="0.26" />
-      <circle cx="1352" cy="26" r="1.4" fill="#565B64" fillOpacity="0.22" />
+      <polygon points="0,72 210,16 390,72" fill={`url(#stoneFacetA-${uid})`} />
+      <polygon points="940,72 1140,12 1340,72" fill={`url(#stoneFacetA-${uid})`} />
     </svg>
   );
 }
@@ -820,19 +782,10 @@ export default function Dashboard({ session }) {
   const mainNavItems = [
     {
       id: "projects",
-      label: "Projects",
+      label: "All Projects",
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
           <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-        </svg>
-      ),
-    },
-    {
-      id: "chat",
-      label: "Live Chat",
-      icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
         </svg>
       ),
     },
@@ -840,9 +793,18 @@ export default function Dashboard({ session }) {
       id: "files",
       label: "Files & Folders",
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 7v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-7l-2-2H5a2 2 0 0 0-2 2Z" />
           <line x1="3" y1="11" x2="21" y2="11" />
+        </svg>
+      ),
+    },
+    {
+      id: "chat",
+      label: "Live Chat",
+      icon: (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
         </svg>
       ),
     },
@@ -850,13 +812,8 @@ export default function Dashboard({ session }) {
       id: "feed",
       label: "Feed",
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="8" y1="6" x2="21" y2="6" />
-          <line x1="8" y1="12" x2="21" y2="12" />
-          <line x1="8" y1="18" x2="21" y2="18" />
-          <line x1="3" y1="6" x2="3.01" y2="6" />
-          <line x1="3" y1="12" x2="3.01" y2="12" />
-          <line x1="3" y1="18" x2="3.01" y2="18" />
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
         </svg>
       ),
     },
@@ -897,18 +854,28 @@ export default function Dashboard({ session }) {
           color: ${colors.textPrimary} !important;
         }
 
+        .header-toggle-btn {
+          transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        }
+
+        .header-toggle-btn:hover {
+          background-color: ${colors.headerSurfaceHover} !important;
+          border-color: ${colors.headerBorderStrong} !important;
+          color: ${colors.headerText} !important;
+        }
+
         .dashboard-search-box input::placeholder {
-          color: ${colors.textPlaceholder};
+          color: ${colors.headerMuted};
         }
 
         .dashboard-search-box:hover {
-          border-color: ${colors.borderStrong} !important;
+          border-color: ${colors.headerBorderStrong} !important;
         }
 
         .dashboard-search-box:focus-within {
-          background-color: ${colors.bgSurface} !important;
-          border-color: ${colors.primary} !important;
-          box-shadow: 0 4px 16px rgba(20, 21, 24, 0.08), 0 0 0 3px ${colors.primaryRing} !important;
+          background-color: ${colors.headerSurfaceHover} !important;
+          border-color: ${colors.headerBorderStrong} !important;
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), 0 0 0 2px rgba(242, 243, 245, 0.14) !important;
         }
 
         .dashboard-primary-btn {
@@ -916,9 +883,8 @@ export default function Dashboard({ session }) {
         }
 
         .dashboard-primary-btn:hover {
-          background-color: ${colors.bgHover} !important;
+          background-color: ${colors.primaryHover} !important;
           border-color: ${colors.primaryHover} !important;
-          color: ${colors.primaryHover} !important;
           transform: translateY(-0.5px);
         }
 
@@ -1084,8 +1050,17 @@ export default function Dashboard({ session }) {
         }
 
         .dashboard-account-pill:hover {
-          background-color: ${colors.bgSurface} !important;
-          border-color: ${colors.borderStrong} !important;
+          background-color: ${colors.headerSurfaceHover} !important;
+          border-color: ${colors.headerBorderStrong} !important;
+        }
+
+        .sidebar-signout-btn {
+          transition: background-color 0.14s ease, color 0.14s ease;
+        }
+
+        .sidebar-signout-btn:hover {
+          background-color: rgba(20, 21, 24, 0.08) !important;
+          color: ${colors.brandInk} !important;
         }
 
         .dashboard-mobile-backdrop {
@@ -1105,15 +1080,18 @@ export default function Dashboard({ session }) {
             left: 0;
             bottom: 0;
             z-index: 200;
-            box-shadow: 0 20px 48px rgba(20, 21, 24, 0.24);
+            border-top-right-radius: 16px;
+            border-bottom-right-radius: 16px;
+            box-shadow: 0 20px 52px rgba(20, 21, 24, 0.22);
           }
 
           .dashboard-mobile-backdrop {
             display: block;
             position: fixed;
             inset: 0;
-            background-color: ${colors.overlay};
-            backdrop-filter: blur(2px);
+            background-color: rgba(20, 21, 24, 0.24);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
             z-index: 190;
           }
 
@@ -1299,7 +1277,7 @@ export default function Dashboard({ session }) {
         />
       )}
 
-      {/* Light Mineral-Stone Collapsible Left Sidebar */}
+      {/* Frosted-Glass Collapsible Left Sidebar */}
       {sidebarOpen && (
         <aside className="dashboard-sidebar" style={styles.sidebar} aria-label="Primary navigation">
           {/* Top Brand Header + Top Sidebar Toggle */}
@@ -1307,11 +1285,21 @@ export default function Dashboard({ session }) {
             <button
               type="button"
               className="ramp-brand-lockup"
-              onClick={() => setActiveNav("projects")}
+              onClick={() => handleNavSelect("projects")}
               style={styles.brandButton}
             >
-              <MetallicLogo size={22} />
+              <MetallicLogo size={21} color={colors.brandInk} />
               <span style={styles.brandWordmark}>ramp-up</span>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                style={{ color: colors.textSecondary, marginLeft: "-2px" }}
+                aria-hidden="true"
+              >
+                <path d="M7 10l5 5 5-5z" />
+              </svg>
             </button>
 
             <button
@@ -1328,9 +1316,58 @@ export default function Dashboard({ session }) {
 
           {/* Scrollable Middle Navigation */}
           <div style={styles.sidebarBody}>
-            {/* MAIN Section */}
+            {/* WORKSPACE Section */}
             <div style={styles.sidebarSection}>
               <div style={styles.sidebarSectionLabel}>WORKSPACE</div>
+              <nav style={styles.sidebarNavList}>
+                <button
+                  type="button"
+                  className={`sidebar-nav-btn ${activeNav === "call" ? "sidebar-nav-btn-active" : ""}`}
+                  onClick={() => handleNavSelect("call")}
+                  aria-current={activeNav === "call" ? "page" : undefined}
+                  style={{
+                    ...styles.sidebarNavItem,
+                    ...(activeNav === "call" ? styles.sidebarNavItemActive : {}),
+                  }}
+                >
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      color: activeNav === "call" ? colors.brandInk : colors.sidebarIcon,
+                    }}
+                  >
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="23 7 16 12 23 17 23 7" />
+                      <rect x="1" y="5" width="15" height="14" rx="2.5" ry="2.5" />
+                    </svg>
+                  </span>
+                  <span style={{ flex: 1, textAlign: "left" }}>Voice / Video</span>
+                  <span style={styles.jitsiBadge}>Jitsi</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="sidebar-nav-btn"
+                  onClick={() => {
+                    setShowEditProfile(true);
+                    if (typeof window !== "undefined" && window.innerWidth <= 900) setSidebarOpen(false);
+                  }}
+                  style={styles.sidebarNavItem}
+                >
+                  <span style={{ display: "inline-flex", color: colors.sidebarIcon }}>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="3" />
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                    </svg>
+                  </span>
+                  <span>Settings</span>
+                </button>
+              </nav>
+            </div>
+
+            {/* DEVELOP & CODE Section */}
+            <div style={{ ...styles.sidebarSection, marginTop: "22px" }}>
+              <div style={styles.sidebarSectionLabel}>DEVELOP & CODE</div>
               <nav style={styles.sidebarNavList}>
                 {mainNavItems.map((item) => {
                   const isItemActive = activeNav === item.id;
@@ -1394,12 +1431,12 @@ export default function Dashboard({ session }) {
                       >
                         <span style={styles.classIconWrap} aria-hidden="true">
                           {isMaintainer ? (
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                               <rect x="4" y="3" width="16" height="18" rx="2.5" />
                               <line x1="4" y1="16" x2="20" y2="16" />
                             </svg>
                           ) : (
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                               <rect x="3" y="3" width="18" height="18" rx="3" />
                               <line x1="9" y1="8" x2="9" y2="16" />
                               <line x1="15" y1="8" x2="15" y2="16" />
@@ -1424,45 +1461,45 @@ export default function Dashboard({ session }) {
             </div>
           </div>
 
-          {/* Bottom Sidebar Footer */}
+          {/* Bottom User Profile & Sign Out Footer */}
           <div style={styles.sidebarFooter}>
             <button
               type="button"
-              className={`sidebar-nav-btn ${activeNav === "call" ? "sidebar-nav-btn-active" : ""}`}
-              onClick={() => handleNavSelect("call")}
-              style={{
-                ...styles.sidebarNavItem,
-                ...(activeNav === "call" ? styles.sidebarNavItemActive : {}),
+              onClick={() => {
+                setShowEditProfile(true);
+                if (typeof window !== "undefined" && window.innerWidth <= 900) setSidebarOpen(false);
               }}
+              style={styles.sidebarUserBtn}
+              title="Edit Profile"
             >
-              <span
-                style={{
-                  display: "inline-flex",
-                  color: activeNav === "call" ? colors.brandInk : colors.sidebarIcon,
-                }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="23 7 16 12 23 17 23 7" />
-                  <rect x="1" y="5" width="15" height="14" rx="2.5" ry="2.5" />
-                </svg>
-              </span>
-              <span style={{ flex: 1, textAlign: "left" }}>Voice / Video</span>
-              <span style={styles.jitsiBadge}>Jitsi</span>
+              <div style={styles.sidebarUserAvatar}>
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt={name} style={styles.avatarImg} />
+                ) : (
+                  <span>{name[0]?.toUpperCase() || "?"}</span>
+                )}
+              </div>
+              <div style={styles.sidebarUserInfo}>
+                <div style={styles.sidebarUserName}>{name}</div>
+                <div style={styles.sidebarUserRole}>
+                  {counts.maintainer > 0 ? "Workspace Owner" : "Workspace Member"}
+                </div>
+              </div>
             </button>
 
             <button
               type="button"
-              className="sidebar-nav-btn"
-              onClick={() => setShowEditProfile(true)}
-              style={styles.sidebarNavItem}
+              className="sidebar-signout-btn"
+              onClick={handleSignOut}
+              style={styles.sidebarSignOutBtn}
+              title="Sign Out"
+              aria-label="Sign Out"
             >
-              <span style={{ display: "inline-flex", color: colors.sidebarIcon }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                </svg>
-              </span>
-              <span>Settings</span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
             </button>
           </div>
         </aside>
@@ -1470,7 +1507,7 @@ export default function Dashboard({ session }) {
 
       {/* Right Workspace Column */}
       <div style={styles.workspaceColumn}>
-        {/* Light Mineral Faceted Top Header Bar */}
+        {/* Deep Obsidian Top Header Bar */}
         <header style={styles.headerBannerWrap}>
           <MineralHeaderBanner />
 
@@ -1481,9 +1518,9 @@ export default function Dashboard({ session }) {
                 <div className="dashboard-collapsed-capsule" style={styles.collapsedBrandCapsule}>
                   <button
                     type="button"
-                    className="sidebar-toggle-btn"
+                    className="header-toggle-btn"
                     onClick={() => setSidebarOpen(true)}
-                    style={styles.sidebarToggleBtn}
+                    style={styles.headerToggleBtn}
                     title="Expand sidebar (Ctrl+B)"
                     aria-label="Expand sidebar"
                   >
@@ -1496,10 +1533,10 @@ export default function Dashboard({ session }) {
                     style={styles.brandButton}
                     aria-label="Go to Projects"
                   >
-                    <MetallicLogo size={20} />
+                    <MetallicLogo size={20} color={colors.headerText} />
                     <span
                       className="dashboard-brand-wordmark-compact"
-                      style={{ ...styles.brandWordmark, fontSize: "15px" }}
+                      style={styles.headerBrandWordmark}
                     >
                       ramp-up
                     </span>
@@ -1514,7 +1551,7 @@ export default function Dashboard({ session }) {
                     height="15"
                     viewBox="0 0 24 24"
                     fill="none"
-                    stroke={colors.textPlaceholder}
+                    stroke={colors.headerMuted}
                     strokeWidth="2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -1677,7 +1714,7 @@ export default function Dashboard({ session }) {
               </div>
             </div>
 
-            {/* Light Quartz Top-Right User Account Menu */}
+            {/* Dark Obsidian Top-Right User Account Menu */}
             <div ref={accountMenuRef} style={{ position: "relative", flexShrink: 0 }}>
               <button
                 type="button"
@@ -1701,7 +1738,7 @@ export default function Dashboard({ session }) {
                   height="12"
                   viewBox="0 0 24 24"
                   fill="none"
-                  stroke={colors.textMuted}
+                  stroke={colors.headerMuted}
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -2590,9 +2627,11 @@ const styles = {
     color: colors.textPrimary,
   },
   sidebar: {
-    width: "248px",
+    width: "264px",
     flexShrink: 0,
-    background: `linear-gradient(180deg, ${colors.sidebarBgTop} 0%, ${colors.sidebarBgBottom} 100%)`,
+    backgroundColor: "rgba(244, 245, 247, 0.86)",
+    backdropFilter: "blur(20px) saturate(160%)",
+    WebkitBackdropFilter: "blur(20px) saturate(160%)",
     borderRight: `1px solid ${colors.sidebarBorder}`,
     display: "flex",
     flexDirection: "column",
@@ -2604,7 +2643,7 @@ const styles = {
   sidebarHeader: {
     height: "66px",
     padding: "0 14px 0 18px",
-    borderBottom: `1px solid ${colors.sidebarBorder}`,
+    borderBottom: `1px solid rgba(208, 210, 215, 0.72)`,
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
@@ -2622,39 +2661,40 @@ const styles = {
   },
   brandWordmark: {
     fontSize: "16.5px",
-    fontWeight: "700",
-    letterSpacing: "-0.03em",
+    fontWeight: "650",
+    letterSpacing: "-0.025em",
     color: colors.brandInk,
   },
   sidebarToggleBtn: {
-    width: "30px",
-    height: "30px",
+    width: "34px",
+    height: "34px",
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: "7px",
-    border: `1px solid ${colors.border}`,
-    backgroundColor: colors.bgSurface,
+    borderRadius: "9px",
+    border: `1px solid rgba(212, 214, 220, 0.9)`,
+    backgroundColor: "rgba(255, 255, 255, 0.78)",
     color: colors.textSecondary,
     cursor: "pointer",
     padding: 0,
     flexShrink: 0,
+    boxShadow: "0 1px 2px rgba(20, 21, 24, 0.04)",
   },
   sidebarBody: {
     flex: 1,
     overflowY: "auto",
-    padding: "18px 12px 12px",
+    padding: "18px 12px 14px",
   },
   sidebarSection: {
     display: "flex",
     flexDirection: "column",
   },
   sidebarSectionLabel: {
-    fontSize: "10.5px",
+    fontSize: "11px",
     fontWeight: "600",
     letterSpacing: "0.08em",
-    color: colors.sidebarSection,
-    padding: "0 10px 8px",
+    color: colors.textSecondary,
+    padding: "0 11px 9px",
     textTransform: "uppercase",
   },
   sidebarNavList: {
@@ -2665,52 +2705,51 @@ const styles = {
   sidebarNavItem: {
     display: "flex",
     alignItems: "center",
-    gap: "10px",
+    gap: "12px",
     width: "100%",
-    padding: "9px 11px",
+    padding: "9.5px 11px",
     border: "1px solid transparent",
-    borderRadius: "8px",
+    borderRadius: "9px",
     backgroundColor: "transparent",
-    color: colors.sidebarTextSecondary,
-    fontSize: "13.5px",
-    fontWeight: "500",
+    color: colors.textPrimary,
+    fontSize: "14px",
+    fontWeight: "450",
     textAlign: "left",
     cursor: "pointer",
   },
   sidebarNavItemActive: {
-    backgroundColor: colors.sidebarActiveBg,
-    borderColor: colors.sidebarActiveBorder,
+    backgroundColor: "rgba(255, 255, 255, 0.80)",
+    borderColor: "rgba(208, 210, 215, 0.95)",
     color: colors.brandInk,
     fontWeight: "600",
-    boxShadow: "0 1px 2px rgba(20, 21, 24, 0.05)",
+    boxShadow: "0 1px 3px rgba(20, 21, 24, 0.06)",
   },
   sidebarCountPill: {
-    padding: "1px 7px",
-    fontSize: "11px",
+    padding: "1px 8px",
+    fontSize: "11.5px",
     fontWeight: "600",
     fontVariantNumeric: "tabular-nums",
     color: colors.sidebarBadgeText,
-    backgroundColor: colors.sidebarBadgeBg,
+    backgroundColor: "rgba(228, 229, 233, 0.85)",
     borderRadius: "999px",
     lineHeight: 1.5,
   },
   sidebarCountPillActive: {
-    backgroundColor: colors.bgSurface,
+    backgroundColor: colors.bgSubtle,
     color: colors.brandInk,
-    boxShadow: "0 1px 2px rgba(20, 21, 24, 0.06)",
   },
   sidebarClassItem: {
     display: "flex",
     alignItems: "center",
-    gap: "10px",
+    gap: "11px",
     width: "100%",
-    padding: "8px 11px",
+    padding: "8.5px 11px",
     border: "none",
-    borderRadius: "8px",
+    borderRadius: "9px",
     backgroundColor: "transparent",
-    color: colors.sidebarTextSecondary,
+    color: colors.textPrimary,
     fontSize: "13.5px",
-    fontWeight: "500",
+    fontWeight: "450",
     textAlign: "left",
     cursor: "pointer",
   },
@@ -2741,21 +2780,86 @@ const styles = {
     color: colors.sidebarSection,
   },
   sidebarFooter: {
-    padding: "10px 12px 14px",
-    borderTop: `1px solid ${colors.sidebarBorder}`,
+    padding: "13px 14px",
+    borderTop: `1px solid rgba(208, 210, 215, 0.72)`,
     display: "flex",
-    flexDirection: "column",
-    gap: "3px",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "10px",
+    flexShrink: 0,
+  },
+  sidebarUserBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: "11px",
+    minWidth: 0,
+    flex: 1,
+    padding: "3px 4px",
+    border: "none",
+    borderRadius: "9px",
+    backgroundColor: "transparent",
+    textAlign: "left",
+    cursor: "pointer",
+  },
+  sidebarUserAvatar: {
+    width: "38px",
+    height: "38px",
+    borderRadius: "50%",
+    overflow: "hidden",
+    backgroundColor: "#464D59",
+    color: "#FFFFFF",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "14.5px",
+    fontWeight: "600",
+    flexShrink: 0,
+  },
+  sidebarUserInfo: {
+    minWidth: 0,
+    flex: 1,
+  },
+  sidebarUserName: {
+    fontSize: "14px",
+    fontWeight: "600",
+    color: colors.brandInk,
+    lineHeight: 1.25,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  sidebarUserRole: {
+    marginTop: "1px",
+    fontSize: "12px",
+    color: colors.textMuted,
+    lineHeight: 1.25,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  sidebarSignOutBtn: {
+    width: "34px",
+    height: "34px",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: "8px",
+    border: "none",
+    backgroundColor: "transparent",
+    color: colors.textSecondary,
+    cursor: "pointer",
+    padding: 0,
     flexShrink: 0,
   },
   jitsiBadge: {
-    padding: "2px 7px",
-    fontSize: "10.5px",
-    fontWeight: "600",
-    color: colors.sidebarBadgeText,
-    backgroundColor: colors.sidebarBadgeBg,
-    border: `1px solid ${colors.border}`,
-    borderRadius: "5px",
+    padding: "3px 10px",
+    fontSize: "12px",
+    fontWeight: "500",
+    color: colors.textPrimary,
+    backgroundColor: colors.bgSurface,
+    border: `1px solid rgba(223, 225, 229, 0.9)`,
+    borderRadius: "7px",
+    boxShadow: "0 1px 2px rgba(20, 21, 24, 0.05)",
     lineHeight: 1.3,
   },
   workspaceColumn: {
@@ -2768,8 +2872,8 @@ const styles = {
     position: "relative",
     height: "66px",
     flexShrink: 0,
-    borderBottom: `1px solid ${colors.border}`,
-    backgroundColor: colors.sidebarBgTop,
+    borderBottom: `1px solid ${colors.headerBorder}`,
+    backgroundColor: colors.headerBg,
     zIndex: 40,
   },
   scenicBannerSvg: {
@@ -2803,12 +2907,30 @@ const styles = {
     gap: "9px",
     padding: "4px 11px 4px 5px",
     borderRadius: "9px",
-    backgroundColor: "rgba(255, 255, 255, 0.88)",
-    backdropFilter: "blur(8px)",
-    WebkitBackdropFilter: "blur(8px)",
-    border: `1px solid ${colors.border}`,
+    backgroundColor: colors.headerSurface,
+    border: `1px solid ${colors.headerBorder}`,
     boxShadow: shadows.headerControl,
     flexShrink: 0,
+  },
+  headerToggleBtn: {
+    width: "30px",
+    height: "30px",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: "7px",
+    border: `1px solid ${colors.headerBorder}`,
+    backgroundColor: "transparent",
+    color: colors.headerText,
+    cursor: "pointer",
+    padding: 0,
+    flexShrink: 0,
+  },
+  headerBrandWordmark: {
+    fontSize: "15px",
+    fontWeight: "700",
+    letterSpacing: "-0.03em",
+    color: colors.headerText,
   },
   headerSearch: {
     position: "relative",
@@ -2822,10 +2944,8 @@ const styles = {
     gap: "9px",
     height: "38px",
     padding: "0 10px 0 13px",
-    backgroundColor: "rgba(255, 255, 255, 0.92)",
-    backdropFilter: "blur(8px)",
-    WebkitBackdropFilter: "blur(8px)",
-    border: `1px solid ${colors.border}`,
+    backgroundColor: colors.headerSurface,
+    border: `1px solid ${colors.headerBorder}`,
     borderRadius: "9px",
     boxShadow: shadows.headerControl,
     transition: "all 0.15s ease",
@@ -2835,7 +2955,7 @@ const styles = {
     minWidth: 0,
     padding: "4px 0",
     fontSize: "13.5px",
-    color: colors.textPrimary,
+    color: colors.headerText,
     backgroundColor: "transparent",
     border: "none",
     outline: "none",
@@ -2849,9 +2969,9 @@ const styles = {
     fontSize: "10.5px",
     fontFamily: fonts.mono,
     fontWeight: "500",
-    color: colors.textMuted,
-    backgroundColor: colors.bgSubtle,
-    border: `1px solid ${colors.border}`,
+    color: colors.headerMuted,
+    backgroundColor: colors.headerBg,
+    border: `1px solid ${colors.headerBorder}`,
     borderRadius: "5px",
     lineHeight: 1.2,
     flexShrink: 0,
@@ -2871,7 +2991,7 @@ const styles = {
   clearSearch: {
     border: "none",
     background: "transparent",
-    color: colors.textMuted,
+    color: colors.headerMuted,
     fontSize: "17px",
     lineHeight: 1,
     cursor: "pointer",
@@ -2981,10 +3101,8 @@ const styles = {
     alignItems: "center",
     gap: "8px",
     padding: "4px 11px 4px 5px",
-    backgroundColor: "rgba(255, 255, 255, 0.90)",
-    backdropFilter: "blur(8px)",
-    WebkitBackdropFilter: "blur(8px)",
-    border: `1px solid ${colors.border}`,
+    backgroundColor: colors.headerSurface,
+    border: `1px solid ${colors.headerBorder}`,
     borderRadius: "999px",
     boxShadow: shadows.headerControl,
     cursor: "pointer",
@@ -2994,7 +3112,7 @@ const styles = {
     height: "28px",
     borderRadius: "50%",
     overflow: "hidden",
-    border: `1px solid ${colors.border}`,
+    border: `1px solid ${colors.headerBorderStrong}`,
     flexShrink: 0,
   },
   avatarImg: {
@@ -3006,8 +3124,8 @@ const styles = {
   avatarInitial: {
     width: "100%",
     height: "100%",
-    backgroundColor: colors.primary,
-    color: "#FFFFFF",
+    backgroundColor: colors.headerAvatarBg,
+    color: colors.headerText,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -3017,7 +3135,7 @@ const styles = {
   accountName: {
     fontSize: "13px",
     fontWeight: "600",
-    color: colors.textPrimary,
+    color: colors.headerText,
     maxWidth: "140px",
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -3102,7 +3220,7 @@ const styles = {
     padding: "9px 15px",
     fontSize: "13.5px",
     fontWeight: "500",
-    backgroundColor: "transparent",
+    backgroundColor: colors.bgSurface,
     color: colors.brandInk,
     border: `1.5px solid ${colors.primary}`,
     borderRadius: "9px",
@@ -3117,8 +3235,8 @@ const styles = {
     padding: "9px 16px",
     fontSize: "13.5px",
     fontWeight: "600",
-    backgroundColor: colors.bgSurface,
-    color: colors.brandInk,
+    backgroundColor: colors.primary,
+    color: "#FFFFFF",
     border: `1.5px solid ${colors.primary}`,
     borderRadius: "9px",
     cursor: "pointer",
