@@ -1076,22 +1076,24 @@ export default function Dashboard({ session }) {
         @media (max-width: 900px) {
           .dashboard-sidebar {
             position: fixed !important;
-            top: 0;
-            left: 0;
-            bottom: 0;
+            top: 0 !important;
+            left: 0 !important;
+            bottom: 0 !important;
+            width: min(276px, 82vw) !important;
+            height: auto !important;
+            min-height: 100% !important;
+            max-height: none !important;
             z-index: 200;
-            border-top-right-radius: 16px;
-            border-bottom-right-radius: 16px;
-            box-shadow: 0 20px 52px rgba(20, 21, 24, 0.22);
+            border-top-right-radius: 18px;
+            border-bottom-right-radius: 18px;
+            box-shadow: 0 20px 52px rgba(17, 18, 22, 0.28);
           }
 
           .dashboard-mobile-backdrop {
             display: block;
             position: fixed;
             inset: 0;
-            background-color: rgba(20, 21, 24, 0.24);
-            backdrop-filter: blur(3px);
-            -webkit-backdrop-filter: blur(3px);
+            background-color: rgba(17, 18, 22, 0.34);
             z-index: 190;
           }
 
@@ -1210,6 +1212,7 @@ export default function Dashboard({ session }) {
           .dashboard-tabs-row {
             width: 100%;
             overflow-x: auto;
+            overflow-y: hidden;
             -webkit-overflow-scrolling: touch;
             gap: 16px !important;
             border-bottom: 1px solid ${colors.border};
@@ -2629,9 +2632,12 @@ const styles = {
   sidebar: {
     width: "264px",
     flexShrink: 0,
-    backgroundColor: "rgba(244, 245, 247, 0.86)",
-    backdropFilter: "blur(20px) saturate(160%)",
-    WebkitBackdropFilter: "blur(20px) saturate(160%)",
+    backgroundColor: "rgba(244, 245, 248, 0.92)",
+    backgroundImage:
+      "linear-gradient(180deg, rgba(247, 248, 250, 0.95) 0%, rgba(238, 240, 244, 0.91) 100%)",
+    backdropFilter: "blur(16px)",
+    WebkitBackdropFilter: "blur(16px)",
+    isolation: "isolate",
     borderRight: `1px solid ${colors.sidebarBorder}`,
     display: "flex",
     flexDirection: "column",
@@ -2643,7 +2649,7 @@ const styles = {
   sidebarHeader: {
     height: "66px",
     padding: "0 14px 0 18px",
-    borderBottom: `1px solid rgba(208, 210, 215, 0.72)`,
+    borderBottom: `1px solid rgba(208, 210, 215, 0.8)`,
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
@@ -2672,17 +2678,19 @@ const styles = {
     alignItems: "center",
     justifyContent: "center",
     borderRadius: "9px",
-    border: `1px solid rgba(212, 214, 220, 0.9)`,
-    backgroundColor: "rgba(255, 255, 255, 0.78)",
+    border: `1px solid rgba(212, 214, 220, 0.95)`,
+    backgroundColor: "rgba(255, 255, 255, 0.9)",
     color: colors.textSecondary,
     cursor: "pointer",
     padding: 0,
     flexShrink: 0,
-    boxShadow: "0 1px 2px rgba(20, 21, 24, 0.04)",
+    boxShadow: "0 1px 2px rgba(20, 21, 24, 0.05)",
   },
   sidebarBody: {
-    flex: 1,
+    flex: "1 1 0%",
+    minHeight: 0,
     overflowY: "auto",
+    WebkitOverflowScrolling: "touch",
     padding: "18px 12px 14px",
   },
   sidebarSection: {
