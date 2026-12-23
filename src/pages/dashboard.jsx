@@ -68,13 +68,20 @@ function readSidebarPreference() {
   return true;
 }
 
-function StatCard({ label, value, hint, icon, accent }) {
+function StatCard({ label, value, hint, icon, accent, softBg }) {
   return (
     <div className="dashboard-stat-card" style={styles.statCard}>
-      <div style={{ ...styles.statIcon, color: accent, backgroundColor: `${accent}14` }}>
+      <div
+        style={{
+          ...styles.statIcon,
+          color: accent,
+          backgroundColor: softBg || colors.bgSubtle,
+          borderColor: colors.borderSubtle,
+        }}
+      >
         {icon}
       </div>
-      <div style={{ minWidth: 0 }}>
+      <div style={{ minWidth: 0, flex: 1 }}>
         <div style={styles.statLabel}>{label}</div>
         <div style={styles.statValue}>{value}</div>
         {hint && <div style={styles.statHint}>{hint}</div>}
@@ -86,7 +93,7 @@ function StatCard({ label, value, hint, icon, accent }) {
 function SkeletonTable({ rows = 3 }) {
   return (
     <div style={styles.tableCard} aria-busy="true" aria-label="Loading projects">
-      <div style={styles.tableHeaderRow}>
+      <div className="dashboard-table-header" style={styles.tableHeaderRow}>
         {["PROJECT", "ROLE", "JOIN CODE", "MEMBERS", "UPDATED", "ACTIONS"].map((label, i) => (
           <div key={label} style={{ ...styles.colHeader, textAlign: i === 5 ? "right" : "left" }}>
             {label}
@@ -96,14 +103,18 @@ function SkeletonTable({ rows = 3 }) {
       {Array.from({ length: rows }).map((_, i) => (
         <div
           key={i}
+          className="dashboard-skeleton-row"
           style={{ ...styles.tableRow, cursor: "default", ...(i === rows - 1 ? styles.tableRowLast : {}) }}
         >
-          <div>
-            <div className="dashboard-skeleton" style={{ width: "55%", height: 12 }} />
-            <div className="dashboard-skeleton" style={{ width: "78%", height: 10, marginTop: 8 }} />
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div className="dashboard-skeleton" style={{ width: 34, height: 34, borderRadius: 8, flexShrink: 0 }} />
+            <div style={{ flex: 1 }}>
+              <div className="dashboard-skeleton" style={{ width: "55%", height: 12 }} />
+              <div className="dashboard-skeleton" style={{ width: "78%", height: 10, marginTop: 8 }} />
+            </div>
           </div>
-          <div className="dashboard-skeleton" style={{ width: 84, height: 12 }} />
-          <div className="dashboard-skeleton" style={{ width: 72, height: 22, borderRadius: 6 }} />
+          <div className="dashboard-skeleton" style={{ width: 84, height: 22, borderRadius: 999 }} />
+          <div className="dashboard-skeleton" style={{ width: 76, height: 24, borderRadius: 6 }} />
           <div className="dashboard-skeleton" style={{ width: 70, height: 12 }} />
           <div className="dashboard-skeleton" style={{ width: 48, height: 12 }} />
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
@@ -115,15 +126,18 @@ function SkeletonTable({ rows = 3 }) {
   );
 }
 
-function EmptyState({ icon, title, description, actions, tone = "default" }) {
+function EmptyState({ icon, title, description, actions, footnote, tone = "default" }) {
   return (
-    <div style={styles.emptyState}>
-      <div style={{ ...styles.emptyIcon, ...(tone === "error" ? styles.emptyIconError : {}) }}>
-        {icon}
+    <div className="dashboard-empty-card" style={styles.emptyState}>
+      <div style={{ ...styles.emptyIconOuter, ...(tone === "error" ? styles.emptyIconOuterError : {}) }}>
+        <div style={{ ...styles.emptyIcon, ...(tone === "error" ? styles.emptyIconError : {}) }}>
+          {icon}
+        </div>
       </div>
       <p style={styles.emptyText}>{title}</p>
       {description && <p style={styles.emptySubtext}>{description}</p>}
-      {actions && <div style={styles.emptyActions}>{actions}</div>}
+      {actions && <div className="dashboard-empty-actions" style={styles.emptyActions}>{actions}</div>}
+      {footnote && <div className="dashboard-empty-footnote" style={styles.emptyFootnote}>{footnote}</div>}
     </div>
   );
 }
@@ -216,7 +230,7 @@ function ToastStack({ toasts, onDismiss }) {
   );
 }
 
-function MetallicLogo({ size = 24 }) {
+function MetallicLogo({ size = 22 }) {
   return (
     <svg
       className="ramp-metallic-logo"
@@ -224,7 +238,7 @@ function MetallicLogo({ size = 24 }) {
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={colors.textPrimary}
+      stroke={colors.brandInk}
       strokeWidth="2.1"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -238,112 +252,79 @@ function MetallicLogo({ size = 24 }) {
   );
 }
 
-function ScenicHeaderBanner() {
+function MineralHeaderBanner() {
   const uid = useId().replace(/:/g, "");
 
   return (
     <svg
-      viewBox="0 0 1440 88"
+      viewBox="0 0 1440 72"
       preserveAspectRatio="xMidYMid slice"
       style={styles.scenicBannerSvg}
       aria-hidden="true"
     >
       <defs>
-        {/* Atmospheric Nordic Fjord & Horizon Sky */}
-        <linearGradient id={`sky-${uid}`} x1="0" y1="0" x2="1440" y2="88" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#173047" />
-          <stop offset="22%" stopColor="#265A74" />
-          <stop offset="50%" stopColor="#4F96AB" />
-          <stop offset="70%" stopColor="#77BDC9" />
-          <stop offset="88%" stopColor="#2E6F85" />
-          <stop offset="100%" stopColor="#193B52" />
+        {/* Light Mineral Alabaster & Cool Neutral Light-Gray Surface */}
+        <linearGradient id={`mineralBase-${uid}`} x1="0" y1="0" x2="1440" y2="72" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FAFAFB" />
+          <stop offset="38%" stopColor="#F3F4F6" />
+          <stop offset="72%" stopColor="#ECEEF1" />
+          <stop offset="100%" stopColor="#F5F6F8" />
         </linearGradient>
 
-        {/* Warm horizon sun glow */}
-        <radialGradient id={`sunGlow-${uid}`} cx="0.58" cy="0.32" r="0.34">
-          <stop offset="0%" stopColor="#FFFDF7" stopOpacity="0.92" />
-          <stop offset="28%" stopColor="#E6F7F7" stopOpacity="0.55" />
-          <stop offset="65%" stopColor="#8FD0D8" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="#4F96AB" stopOpacity="0" />
+        {/* Subtle silver-quartz sheen */}
+        <radialGradient id={`mineralSheen-${uid}`} cx="0.72" cy="0.18" r="0.45">
+          <stop offset="0%" stopColor="#E1E3E8" stopOpacity="0.42" />
+          <stop offset="55%" stopColor="#E9EBEE" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#F3F4F6" stopOpacity="0" />
         </radialGradient>
 
-        {/* Distant misty ridge */}
-        <linearGradient id={`farRidge-${uid}`} x1="720" y1="22" x2="720" y2="88" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#5AA3B5" stopOpacity="0.72" />
-          <stop offset="100%" stopColor="#2D687E" stopOpacity="0.92" />
+        {/* Faceted stone ridge — light neutral gray */}
+        <linearGradient id={`stoneFacetA-${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#E3E5EA" stopOpacity="0.54" />
+          <stop offset="100%" stopColor="#D7DAE0" stopOpacity="0.18" />
         </linearGradient>
 
-        {/* Mid-ground alpine peaks */}
-        <linearGradient id={`midRidge-${uid}`} x1="900" y1="18" x2="900" y2="88" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2E748A" />
-          <stop offset="100%" stopColor="#19445A" />
-        </linearGradient>
-
-        {/* Sunlit snow/glacier facet highlight */}
-        <linearGradient id={`facetLight-${uid}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#CBEFF2" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#4A95AA" stopOpacity="0.12" />
-        </linearGradient>
-
-        {/* Foreground deep navy-spruce silhouette */}
-        <linearGradient id={`nearRidge-${uid}`} x1="0" y1="30" x2="1440" y2="88" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#12263A" />
-          <stop offset="50%" stopColor="#1A465C" />
-          <stop offset="100%" stopColor="#122B3E" />
+        {/* Faceted stone ridge — darker white & pale pewter */}
+        <linearGradient id={`stoneFacetB-${uid}`} x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#DCDFE5" stopOpacity="0.48" />
+          <stop offset="100%" stopColor="#EFEFF2" stopOpacity="0.10" />
         </linearGradient>
       </defs>
 
-      {/* Base sky & horizon glow */}
-      <rect width="1440" height="88" fill={`url(#sky-${uid})`} />
-      <rect width="1440" height="88" fill={`url(#sunGlow-${uid})`} />
+      {/* Luminous light-gray mineral base */}
+      <rect width="1440" height="72" fill={`url(#mineralBase-${uid})`} />
+      <rect width="1440" height="72" fill={`url(#mineralSheen-${uid})`} />
 
-      {/* Subtle diagonal atmospheric light beams */}
-      <polygon points="620,0 710,0 590,88 490,88" fill="#FFFFFF" fillOpacity="0.06" />
-      <polygon points="760,0 870,0 770,88 660,88" fill="#FFFFFF" fillOpacity="0.07" />
-      <polygon points="910,0 980,0 905,88 835,88" fill="#FFFFFF" fillOpacity="0.04" />
+      {/* Subtle crystalline meteorite-inspired stone facets (light-mode key) */}
+      <polygon points="0,72 190,14 360,72" fill={`url(#stoneFacetA-${uid})`} />
+      <polygon points="240,72 470,8 640,72" fill={`url(#stoneFacetB-${uid})`} />
+      <polygon points="860,72 1060,12 1245,72" fill={`url(#stoneFacetA-${uid})`} />
+      <polygon points="1090,72 1290,4 1440,56 1440,72" fill={`url(#stoneFacetB-${uid})`} />
 
-      {/* Celestial sun disc & soft outer halo */}
-      <circle cx="836" cy="26" r="22" fill="#FFFFFF" fillOpacity="0.16" />
-      <circle cx="836" cy="26" r="11.5" fill="#FFFDF8" fillOpacity="0.92" />
-
-      {/* Soft high-altitude mist bands */}
+      {/* Fine quartz vein highlight lines */}
       <path
-        d="M180 38C270 30 370 33 470 40C570 47 670 44 760 37C670 48 555 51 450 46C345 41 255 44 180 38Z"
-        fill="#E8F8F9"
-        fillOpacity="0.22"
+        d="M190 14L312 52L470 8"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeOpacity="0.7"
+        strokeWidth="1"
       />
       <path
-        d="M930 30C1010 24 1105 26 1190 34C1105 37 1015 36 930 30Z"
-        fill="#E8F8F9"
-        fillOpacity="0.2"
+        d="M1060 12L1184 48L1290 4"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeOpacity="0.65"
+        strokeWidth="1"
       />
 
-      {/* Distant mountain range */}
-      <path
-        d="M0 70L110 48L215 64L345 42L470 66L605 49L735 68L880 45L1010 65L1145 34L1275 58L1385 38L1440 50V88H0V70Z"
-        fill={`url(#farRidge-${uid})`}
-      />
-
-      {/* Mid-ground sculpted alpine peaks (left & right framing the search & profile controls) */}
-      <path
-        d="M0 62L78 36L164 60L258 44L365 74L495 58L620 79L770 61L920 77L1068 38L1182 66L1292 24L1398 56L1440 44V88H0V62Z"
-        fill={`url(#midRidge-${uid})`}
-      />
-
-      {/* Crisp sunlit glacier facets on prominent peaks */}
-      <polygon points="78,36 118,60 76,62" fill={`url(#facetLight-${uid})`} />
-      <polygon points="1068,38 1118,66 1062,68" fill={`url(#facetLight-${uid})`} />
-      <polygon points="1292,24 1348,58 1286,62" fill={`url(#facetLight-${uid})`} />
-
-      {/* Low valley mist veil */}
-      <rect x="0" y="58" width="1440" height="30" fill="#DDF4F6" fillOpacity="0.10" />
-
-      {/* Foreground deep ridge anchoring bottom edge */}
-      <path
-        d="M0 74L135 55L265 77L420 68L575 82L760 72L945 83L1120 60L1248 76L1368 52L1440 66V88H0V74Z"
-        fill={`url(#nearRidge-${uid})`}
-        fillOpacity="0.88"
-      />
+      {/* Faint silver-graphite mineral specks */}
+      <circle cx="96" cy="22" r="1.1" fill="#8A8E96" fillOpacity="0.28" />
+      <circle cx="288" cy="18" r="1.4" fill="#565B64" fillOpacity="0.22" />
+      <circle cx="520" cy="30" r="1" fill="#8A8E96" fillOpacity="0.24" />
+      <circle cx="748" cy="16" r="1.2" fill="#8A8E96" fillOpacity="0.22" />
+      <circle cx="944" cy="24" r="1.3" fill="#565B64" fillOpacity="0.22" />
+      <circle cx="1164" cy="18" r="1.1" fill="#8A8E96" fillOpacity="0.26" />
+      <circle cx="1352" cy="26" r="1.4" fill="#565B64" fillOpacity="0.22" />
     </svg>
   );
 }
@@ -396,10 +377,12 @@ export default function Dashboard({ session }) {
   const [activeNav, setActiveNav] = useState("projects");
   const [quickProjectId, setQuickProjectId] = useState(null);
 
-  // Filter & sort state
+  // Filter, sort, overview dropdown & 3-project fold state
   const [roleFilter, setRoleFilter] = useState("all");
   const [sortBy, setSortBy] = useState("updated");
   const [showSortMenu, setShowSortMenu] = useState(false);
+  const [showOverview, setShowOverview] = useState(false);
+  const [showAllProjects, setShowAllProjects] = useState(false);
   const sortRef = useRef(null);
 
   // Copy feedback for join codes
@@ -888,27 +871,27 @@ export default function Dashboard({ session }) {
 
         .ramp-brand-lockup:hover .ramp-metallic-logo {
           transform: translateY(-0.5px);
-          opacity: 0.85;
+          opacity: 0.8;
         }
 
-        .sidebar-dark-nav-btn {
-          transition: background-color 0.14s ease, color 0.14s ease;
+        .sidebar-nav-btn {
+          transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
         }
 
-        .sidebar-dark-nav-btn:hover {
+        .sidebar-nav-btn:hover {
           background-color: ${colors.sidebarHoverBg} !important;
           color: ${colors.sidebarTextPrimary} !important;
         }
 
-        .sidebar-dark-nav-btn-active:hover {
+        .sidebar-nav-btn-active:hover {
           background-color: ${colors.sidebarActiveBg} !important;
         }
 
-        .sidebar-dark-toggle-btn {
+        .sidebar-toggle-btn {
           transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
         }
 
-        .sidebar-dark-toggle-btn:hover {
+        .sidebar-toggle-btn:hover {
           background-color: ${colors.bgHover} !important;
           border-color: ${colors.borderStrong} !important;
           color: ${colors.textPrimary} !important;
@@ -918,20 +901,66 @@ export default function Dashboard({ session }) {
           color: ${colors.textPlaceholder};
         }
 
+        .dashboard-search-box:hover {
+          border-color: ${colors.borderStrong} !important;
+        }
+
         .dashboard-search-box:focus-within {
-          background-color: #FFFFFF !important;
-          border-color: #FFFFFF !important;
-          box-shadow: 0 6px 20px rgba(15, 29, 46, 0.18), 0 0 0 3px rgba(255, 255, 255, 0.32) !important;
+          background-color: ${colors.bgSurface} !important;
+          border-color: ${colors.primary} !important;
+          box-shadow: 0 4px 16px rgba(20, 21, 24, 0.08), 0 0 0 3px ${colors.primaryRing} !important;
+        }
+
+        .dashboard-primary-btn {
+          transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
         }
 
         .dashboard-primary-btn:hover {
-          background-color: ${colors.primaryHover} !important;
+          background-color: ${colors.bgHover} !important;
           border-color: ${colors.primaryHover} !important;
+          color: ${colors.primaryHover} !important;
+          transform: translateY(-0.5px);
+        }
+
+        .dashboard-primary-btn:active {
+          transform: translateY(0);
+        }
+
+        .dashboard-secondary-btn {
+          transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
         }
 
         .dashboard-secondary-btn:hover {
-          background-color: ${colors.bgSubtle} !important;
+          background-color: ${colors.bgHover} !important;
+          border-color: ${colors.primaryHover} !important;
+          color: ${colors.primaryHover} !important;
+        }
+
+        .dashboard-sort-btn {
+          transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        }
+
+        .dashboard-sort-btn:hover {
+          background-color: ${colors.bgSurface} !important;
           border-color: ${colors.borderStrong} !important;
+          color: ${colors.textPrimary} !important;
+        }
+
+        .dashboard-expand-projects-btn {
+          transition: background-color 0.14s ease, color 0.14s ease;
+        }
+
+        .dashboard-expand-projects-btn:hover {
+          background-color: ${colors.bgHover} !important;
+          color: ${colors.brandInk} !important;
+        }
+
+        .dashboard-filter-tab {
+          transition: color 0.14s ease, border-color 0.14s ease;
+        }
+
+        .dashboard-filter-tab:hover {
+          color: ${colors.textPrimary} !important;
         }
 
         .project-table-row {
@@ -939,7 +968,7 @@ export default function Dashboard({ session }) {
         }
 
         .project-table-row:hover {
-          background-color: ${colors.bgHover} !important;
+          background-color: ${colors.bgSubtle} !important;
         }
 
         .project-table-row .row-open-cta {
@@ -972,6 +1001,15 @@ export default function Dashboard({ session }) {
           background-color: ${colors.primarySoft} !important;
         }
 
+        .dashboard-quick-pill {
+          transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        }
+
+        .dashboard-quick-pill:hover {
+          border-color: ${colors.borderStrong} !important;
+          color: ${colors.textPrimary} !important;
+        }
+
         @keyframes dashboardShimmer {
           0% { background-position: -320px 0; }
           100% { background-position: 320px 0; }
@@ -989,7 +1027,12 @@ export default function Dashboard({ session }) {
 
         .dashboard-skeleton {
           border-radius: 5px;
-          background: linear-gradient(90deg, #EDF1F6 0%, #F7F9FB 40%, #EDF1F6 80%);
+          background: linear-gradient(
+            90deg,
+            ${colors.skeletonBase} 0%,
+            ${colors.skeletonHighlight} 40%,
+            ${colors.skeletonBase} 80%
+          );
           background-size: 640px 100%;
           animation: dashboardShimmer 1.3s linear infinite;
         }
@@ -1003,7 +1046,7 @@ export default function Dashboard({ session }) {
         }
 
         .dashboard-main > * {
-          animation: dashboardFade 0.25s ease-out;
+          animation: dashboardFade 0.22s ease-out;
         }
 
         .dashboard-stat-card {
@@ -1012,12 +1055,12 @@ export default function Dashboard({ session }) {
 
         .dashboard-stat-card:hover {
           border-color: ${colors.borderStrong} !important;
-          box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06) !important;
+          box-shadow: ${shadows.cardHover} !important;
           transform: translateY(-1px);
         }
 
         .dashboard-danger-btn:hover:not(:disabled) {
-          background-color: #B91C1C !important;
+          background-color: ${colors.dangerHover} !important;
         }
 
         .dashboard-menu-item[data-active="true"] {
@@ -1026,7 +1069,7 @@ export default function Dashboard({ session }) {
 
         .project-table-row:focus-visible {
           outline: none;
-          background-color: ${colors.bgHover} !important;
+          background-color: ${colors.bgSubtle} !important;
           box-shadow: inset 3px 0 0 ${colors.primary};
         }
 
@@ -1036,33 +1079,23 @@ export default function Dashboard({ session }) {
           outline-offset: 2px;
         }
 
-        @media (max-width: 1100px) {
-          .dashboard-stats {
-            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-          }
+        .dashboard-account-pill {
+          transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
         }
 
-        @media (max-width: 520px) {
-          .dashboard-stats {
-            grid-template-columns: 1fr !important;
-          }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .dashboard-skeleton,
-          .dashboard-toast,
-          .dashboard-dialog,
-          .dashboard-main > * {
-            animation: none !important;
-          }
-        }
-
-        .dashboard-account-glass:hover {
-          background-color: rgba(255, 255, 255, 0.98) !important;
+        .dashboard-account-pill:hover {
+          background-color: ${colors.bgSurface} !important;
+          border-color: ${colors.borderStrong} !important;
         }
 
         .dashboard-mobile-backdrop {
           display: none;
+        }
+
+        @media (max-width: 1100px) {
+          .dashboard-stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          }
         }
 
         @media (max-width: 900px) {
@@ -1072,14 +1105,15 @@ export default function Dashboard({ session }) {
             left: 0;
             bottom: 0;
             z-index: 200;
-            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.42);
+            box-shadow: 0 20px 48px rgba(20, 21, 24, 0.24);
           }
 
           .dashboard-mobile-backdrop {
             display: block;
             position: fixed;
             inset: 0;
-            background-color: rgba(10, 18, 28, 0.45);
+            background-color: ${colors.overlay};
+            backdrop-filter: blur(2px);
             z-index: 190;
           }
 
@@ -1092,10 +1126,11 @@ export default function Dashboard({ session }) {
             flex: 1 1 auto !important;
             width: auto !important;
             max-width: none !important;
+            min-width: 0 !important;
           }
 
           .dashboard-main {
-            padding: 28px 16px 48px !important;
+            padding: 26px 16px 48px !important;
           }
 
           .dashboard-hero {
@@ -1103,13 +1138,155 @@ export default function Dashboard({ session }) {
             align-items: flex-start !important;
             gap: 16px !important;
           }
+        }
 
-          .dashboard-table-scroll {
-            overflow-x: auto;
+        @media (max-width: 768px) {
+          .dashboard-table-header {
+            display: none !important;
           }
 
-          .dashboard-table-inner {
-            min-width: 720px;
+          .project-table-row,
+          .dashboard-skeleton-row {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 10px 12px !important;
+            padding: 15px 16px !important;
+          }
+
+          .project-table-row .cell-project {
+            order: 1;
+            flex: 1 1 calc(100% - 48px);
+            min-width: 0;
+          }
+
+          .project-table-row .cell-actions {
+            order: 2;
+            flex: 0 0 auto;
+            margin-left: auto;
+            align-self: flex-start;
+          }
+
+          .project-table-row .row-open-cta {
+            display: none !important;
+          }
+
+          .project-table-row .cell-role {
+            order: 3;
+            flex: 0 0 auto;
+          }
+
+          .project-table-row .cell-code {
+            order: 4;
+            flex: 0 0 auto;
+          }
+
+          .project-table-row .cell-code-empty {
+            display: none !important;
+          }
+
+          .project-table-row .cell-members {
+            order: 5;
+            flex: 0 0 auto;
+            font-size: 12.5px !important;
+            color: ${colors.textMuted} !important;
+          }
+
+          .project-table-row .cell-updated {
+            order: 6;
+            margin-left: auto;
+            font-size: 12px !important;
+          }
+        }
+
+        @media (max-width: 640px) {
+          .dashboard-brand-wordmark-compact {
+            display: none !important;
+          }
+
+          .dashboard-collapsed-capsule {
+            padding: 4px 6px !important;
+            gap: 6px !important;
+          }
+
+          .dashboard-search-kbd {
+            display: none !important;
+          }
+
+          .dashboard-account-name,
+          .dashboard-account-chevron {
+            display: none !important;
+          }
+
+          .dashboard-account-pill {
+            padding: 3px !important;
+          }
+
+          .dashboard-filter-bar {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 10px !important;
+            border-bottom: none !important;
+          }
+
+          .dashboard-tabs-row {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            gap: 16px !important;
+            border-bottom: 1px solid ${colors.border};
+            scrollbar-width: none;
+          }
+
+          .dashboard-tabs-row::-webkit-scrollbar {
+            display: none;
+          }
+
+          .dashboard-sort-wrap {
+            display: flex;
+            justify-content: flex-end;
+          }
+
+          .dashboard-hero-actions {
+            width: 100%;
+          }
+
+          .dashboard-hero-actions > button {
+            flex: 1 1 0;
+            justify-content: center;
+          }
+
+          .dashboard-empty-card {
+            padding: 36px 20px !important;
+          }
+
+          .dashboard-empty-actions {
+            width: 100%;
+          }
+
+          .dashboard-empty-actions > button {
+            flex: 1 1 130px;
+            justify-content: center;
+          }
+
+          .dashboard-empty-footnote {
+            display: none !important;
+          }
+        }
+
+        @media (max-width: 520px) {
+          .dashboard-stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 10px !important;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .dashboard-skeleton,
+          .dashboard-toast,
+          .dashboard-dialog,
+          .dashboard-main > * {
+            animation: none !important;
           }
         }
       `}</style>
@@ -1122,7 +1299,7 @@ export default function Dashboard({ session }) {
         />
       )}
 
-      {/* Dark Midnight-Navy Collapsible Left Sidebar */}
+      {/* Light Mineral-Stone Collapsible Left Sidebar */}
       {sidebarOpen && (
         <aside className="dashboard-sidebar" style={styles.sidebar} aria-label="Primary navigation">
           {/* Top Brand Header + Top Sidebar Toggle */}
@@ -1133,15 +1310,15 @@ export default function Dashboard({ session }) {
               onClick={() => setActiveNav("projects")}
               style={styles.brandButton}
             >
-              <MetallicLogo size={24} />
-              <span style={styles.brandWordmarkDark}>ramp-up</span>
+              <MetallicLogo size={22} />
+              <span style={styles.brandWordmark}>ramp-up</span>
             </button>
 
             <button
               type="button"
-              className="sidebar-dark-toggle-btn"
+              className="sidebar-toggle-btn"
               onClick={() => setSidebarOpen(false)}
-              style={styles.sidebarToggleBtnDark}
+              style={styles.sidebarToggleBtn}
               title="Collapse sidebar (Ctrl+B)"
               aria-label="Collapse sidebar"
             >
@@ -1153,7 +1330,7 @@ export default function Dashboard({ session }) {
           <div style={styles.sidebarBody}>
             {/* MAIN Section */}
             <div style={styles.sidebarSection}>
-              <div style={styles.sidebarSectionLabel}>MAIN</div>
+              <div style={styles.sidebarSectionLabel}>WORKSPACE</div>
               <nav style={styles.sidebarNavList}>
                 {mainNavItems.map((item) => {
                   const isItemActive = activeNav === item.id;
@@ -1161,7 +1338,7 @@ export default function Dashboard({ session }) {
                     <button
                       key={item.id}
                       type="button"
-                      className={`sidebar-dark-nav-btn ${isItemActive ? "sidebar-dark-nav-btn-active" : ""}`}
+                      className={`sidebar-nav-btn ${isItemActive ? "sidebar-nav-btn-active" : ""}`}
                       onClick={() => handleNavSelect(item.id)}
                       aria-current={isItemActive ? "page" : undefined}
                       style={{
@@ -1172,25 +1349,35 @@ export default function Dashboard({ session }) {
                       <span
                         style={{
                           display: "inline-flex",
-                          color: isItemActive ? colors.primary : colors.sidebarIcon,
+                          color: isItemActive ? colors.brandInk : colors.sidebarIcon,
                         }}
                       >
                         {item.icon}
                       </span>
-                      <span>{item.label}</span>
+                      <span style={{ flex: 1, textAlign: "left" }}>{item.label}</span>
+                      {item.id === "projects" && (
+                        <span
+                          style={{
+                            ...styles.sidebarCountPill,
+                            ...(isItemActive ? styles.sidebarCountPillActive : {}),
+                          }}
+                        >
+                          {projects.length}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </nav>
             </div>
 
-            {/* YOUR CLASSES Section */}
-            <div style={{ ...styles.sidebarSection, marginTop: "20px" }}>
-              <div style={styles.sidebarSectionLabel}>YOUR CLASSES</div>
+            {/* YOUR PROJECTS Section */}
+            <div style={{ ...styles.sidebarSection, marginTop: "22px" }}>
+              <div style={styles.sidebarSectionLabel}>YOUR PROJECTS</div>
               {projectsLoading ? (
-                <div style={styles.sidebarMutedNote}>Loading classes...</div>
+                <div style={styles.sidebarMutedNote}>Loading projects...</div>
               ) : projects.length === 0 ? (
-                <div style={styles.sidebarMutedNote}>No classes joined yet</div>
+                <div style={styles.sidebarMutedNote}>No projects joined yet</div>
               ) : (
                 <div style={styles.sidebarNavList}>
                   {projects.map((membership) => {
@@ -1200,7 +1387,7 @@ export default function Dashboard({ session }) {
                       <button
                         key={proj.id}
                         type="button"
-                        className="sidebar-dark-nav-btn"
+                        className="sidebar-nav-btn"
                         onClick={() => openProject(proj.id)}
                         style={styles.sidebarClassItem}
                         title={`Open ${proj.name}`}
@@ -1241,7 +1428,7 @@ export default function Dashboard({ session }) {
           <div style={styles.sidebarFooter}>
             <button
               type="button"
-              className={`sidebar-dark-nav-btn ${activeNav === "call" ? "sidebar-dark-nav-btn-active" : ""}`}
+              className={`sidebar-nav-btn ${activeNav === "call" ? "sidebar-nav-btn-active" : ""}`}
               onClick={() => handleNavSelect("call")}
               style={{
                 ...styles.sidebarNavItem,
@@ -1251,7 +1438,7 @@ export default function Dashboard({ session }) {
               <span
                 style={{
                   display: "inline-flex",
-                  color: activeNav === "call" ? colors.primary : colors.sidebarIcon,
+                  color: activeNav === "call" ? colors.brandInk : colors.sidebarIcon,
                 }}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -1265,7 +1452,7 @@ export default function Dashboard({ session }) {
 
             <button
               type="button"
-              className="sidebar-dark-nav-btn"
+              className="sidebar-nav-btn"
               onClick={() => setShowEditProfile(true)}
               style={styles.sidebarNavItem}
             >
@@ -1283,20 +1470,20 @@ export default function Dashboard({ session }) {
 
       {/* Right Workspace Column */}
       <div style={styles.workspaceColumn}>
-        {/* Panoramic Scenic Top Header Bar */}
+        {/* Light Mineral Faceted Top Header Bar */}
         <header style={styles.headerBannerWrap}>
-          <ScenicHeaderBanner />
+          <MineralHeaderBanner />
 
           <div className="dashboard-header-inner" style={styles.headerInner}>
             <div style={styles.headerLeft}>
-              {/* Collapsed top-left Toggle + Metallic Brand Capsule */}
+              {/* Collapsed top-left Toggle + Brand Capsule */}
               {!sidebarOpen && (
-                <div style={styles.collapsedBrandCapsule}>
+                <div className="dashboard-collapsed-capsule" style={styles.collapsedBrandCapsule}>
                   <button
                     type="button"
-                    className="sidebar-dark-toggle-btn"
+                    className="sidebar-toggle-btn"
                     onClick={() => setSidebarOpen(true)}
-                    style={styles.sidebarToggleBtnDark}
+                    style={styles.sidebarToggleBtn}
                     title="Expand sidebar (Ctrl+B)"
                     aria-label="Expand sidebar"
                   >
@@ -1307,9 +1494,13 @@ export default function Dashboard({ session }) {
                     className="ramp-brand-lockup"
                     onClick={() => setActiveNav("projects")}
                     style={styles.brandButton}
+                    aria-label="Go to Projects"
                   >
-                    <MetallicLogo size={22} />
-                    <span style={{ ...styles.brandWordmarkDark, fontSize: "15.5px" }}>
+                    <MetallicLogo size={20} />
+                    <span
+                      className="dashboard-brand-wordmark-compact"
+                      style={{ ...styles.brandWordmark, fontSize: "15px" }}
+                    >
                       ramp-up
                     </span>
                   </button>
@@ -1370,7 +1561,9 @@ export default function Dashboard({ session }) {
                       ×
                     </button>
                   ) : (
-                    <kbd style={styles.kbd} aria-hidden="true">{SHORTCUT_LABEL}</kbd>
+                    <kbd className="dashboard-search-kbd" style={styles.kbd} aria-hidden="true">
+                      {SHORTCUT_LABEL}
+                    </kbd>
                   )}
                 </div>
 
@@ -1484,14 +1677,15 @@ export default function Dashboard({ session }) {
               </div>
             </div>
 
-            {/* Frosted-Glass Top-Right User Account Menu */}
+            {/* Light Quartz Top-Right User Account Menu */}
             <div ref={accountMenuRef} style={{ position: "relative", flexShrink: 0 }}>
               <button
                 type="button"
-                className="dashboard-account-glass"
+                className="dashboard-account-pill"
                 onClick={() => setShowAccountMenu((prev) => !prev)}
                 style={styles.accountBtn}
                 title="Account menu"
+                aria-label="Account menu"
               >
                 <div style={styles.avatarCircle}>
                   {avatarUrl ? (
@@ -1500,13 +1694,14 @@ export default function Dashboard({ session }) {
                     <div style={styles.avatarInitial}>{name[0]?.toUpperCase() || "?"}</div>
                   )}
                 </div>
-                <span style={styles.accountName}>{name}</span>
+                <span className="dashboard-account-name" style={styles.accountName}>{name}</span>
                 <svg
+                  className="dashboard-account-chevron"
                   width="12"
                   height="12"
                   viewBox="0 0 24 24"
                   fill="none"
-                  stroke={colors.textSecondary}
+                  stroke={colors.textMuted}
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -1567,26 +1762,34 @@ export default function Dashboard({ session }) {
             <>
               {/* Page Hero Header */}
               <div className="dashboard-hero" style={styles.heroRow}>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <div style={styles.eyebrow}>
                     {getGreeting()}, {name.split(" ")[0]}
                   </div>
                   <div style={styles.titleRow}>
-                    <h2 style={styles.pageTitle}>Projects [{projects.length}]</h2>
+                    <h1 style={styles.pageTitle}>Projects</h1>
+                    <span style={styles.titleCountBadge} aria-label={`${projects.length} total projects`}>
+                      {projects.length}
+                    </span>
                   </div>
                   <p style={styles.pageSubtitle}>
                     Create a project to share code, or join one with a maintainer code.
                   </p>
                 </div>
 
-                <div style={styles.heroActions}>
+                <div className="dashboard-hero-actions" style={styles.heroActions}>
                   <button
                     type="button"
                     className="dashboard-secondary-btn"
                     onClick={() => setShowJoinModal(true)}
                     style={styles.secondaryBtn}
                   >
-                    Join Project
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                      <polyline points="10 17 15 12 10 7" />
+                      <line x1="15" y1="12" x2="3" y2="12" />
+                    </svg>
+                    <span>Join Project</span>
                   </button>
                   <button
                     type="button"
@@ -1600,14 +1803,155 @@ export default function Dashboard({ session }) {
                 </div>
               </div>
 
-              {/* Overview Stats */}
-              {!projectsLoading && !projectsError && projects.length > 0 && (
+              {/* Filter Tabs, Overview Dropdown & Sort Bar */}
+              <div className="dashboard-filter-bar" style={styles.filterBar}>
+                <div className="dashboard-tabs-row" style={styles.tabsRow} role="tablist" aria-label="Filter projects by role">
+                  {[
+                    { id: "all", label: "All", count: counts.all },
+                    { id: "maintainer", label: "Maintainer", count: counts.maintainer },
+                    { id: "contributor", label: "Contributor", count: counts.contributor },
+                  ].map((tab) => {
+                    const active = roleFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        className="dashboard-filter-tab"
+                        onClick={() => {
+                          setRoleFilter(tab.id);
+                          setShowAllProjects(false);
+                        }}
+                        style={{
+                          ...styles.filterTab,
+                          ...(active ? styles.filterTabActive : {}),
+                        }}
+                      >
+                        <span>{tab.label}</span>
+                        <span
+                          style={{
+                            ...styles.filterTabCount,
+                            ...(active ? styles.filterTabCountActive : {}),
+                          }}
+                        >
+                          {tab.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="dashboard-sort-wrap" style={styles.filterControls}>
+                  {!projectsLoading && !projectsError && projects.length > 0 && (
+                    <button
+                      type="button"
+                      className="dashboard-sort-btn"
+                      aria-expanded={showOverview}
+                      onClick={() => setShowOverview((prev) => !prev)}
+                      style={{
+                        ...styles.overviewToggleBtn,
+                        ...(showOverview ? styles.overviewToggleBtnActive : {}),
+                      }}
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                      </svg>
+                      <span>Overview</span>
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        style={{
+                          transform: showOverview ? "rotate(180deg)" : "rotate(0deg)",
+                          transition: "transform 0.16s ease",
+                        }}
+                        aria-hidden="true"
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                  )}
+
+                  <div ref={sortRef} style={{ position: "relative" }}>
+                    <button
+                      type="button"
+                      className="dashboard-sort-btn"
+                      onClick={() => setShowSortMenu((prev) => !prev)}
+                      style={styles.sortBtn}
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={colors.textMuted} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <line x1="3" y1="6" x2="21" y2="6" />
+                        <line x1="6" y1="12" x2="18" y2="12" />
+                        <line x1="10" y1="18" x2="14" y2="18" />
+                      </svg>
+                      <span>Sort: <strong style={{ fontWeight: 600, color: colors.textPrimary }}>{activeSortLabel}</strong></span>
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke={colors.textMuted}
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+
+                    {showSortMenu && (
+                      <div style={styles.sortDropdown}>
+                        {SORT_OPTIONS.map((option) => (
+                          <button
+                            key={option.id}
+                            type="button"
+                            className="dashboard-menu-item"
+                            onClick={() => {
+                              setSortBy(option.id);
+                              setShowSortMenu(false);
+                            }}
+                            style={{
+                              ...styles.dropdownItem,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              fontWeight: sortBy === option.id ? 600 : 400,
+                              color: sortBy === option.id ? colors.textPrimary : colors.textSecondary,
+                            }}
+                          >
+                            <span>{option.label}</span>
+                            {sortBy === option.id && (
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={colors.maintainerTeal} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12" />
+                              </svg>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Collapsible Overview Stats Dropdown Panel */}
+              {!projectsLoading && !projectsError && projects.length > 0 && showOverview && (
                 <div className="dashboard-stats" style={styles.statsGrid}>
                   <StatCard
                     label="Total projects"
                     value={counts.all}
                     hint={`${counts.contributor} as contributor`}
-                    accent="#213F5C"
+                    accent={colors.primary}
+                    softBg={colors.primarySoft}
                     icon={
                       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
@@ -1618,7 +1962,8 @@ export default function Dashboard({ session }) {
                     label="Maintaining"
                     value={counts.maintainer}
                     hint="Projects you own"
-                    accent="#1E7387"
+                    accent={colors.maintainerTeal}
+                    softBg={colors.maintainerSoft}
                     icon={
                       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M12 2 15.09 8.26 22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
@@ -1629,7 +1974,8 @@ export default function Dashboard({ session }) {
                     label="Collaborators"
                     value={overview.members}
                     hint="Seats across projects"
-                    accent="#2F8F68"
+                    accent={colors.contributorDot}
+                    softBg={colors.contributorSoft}
                     icon={
                       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -1643,7 +1989,8 @@ export default function Dashboard({ session }) {
                     label="Last activity"
                     value={formatRelativeTime(overview.latest)}
                     hint={overview.latestName || "No activity yet"}
-                    accent="#B7791F"
+                    accent={colors.mineralPewter}
+                    softBg={colors.mineralPewterSoft}
                     icon={
                       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                         <circle cx="12" cy="12" r="10" />
@@ -1654,81 +2001,7 @@ export default function Dashboard({ session }) {
                 </div>
               )}
 
-              {/* Filter Tabs & Sort Bar */}
-              <div style={styles.filterBar}>
-                <div style={styles.tabsRow} role="tablist" aria-label="Filter projects by role">
-                  {[
-                    { id: "all", label: `All (${counts.all})` },
-                    { id: "maintainer", label: `Maintainer (${counts.maintainer})` },
-                    { id: "contributor", label: `Contributor (${counts.contributor})` },
-                  ].map((tab) => {
-                    const active = roleFilter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setRoleFilter(tab.id)}
-                        style={{
-                          ...styles.filterTab,
-                          ...(active ? styles.filterTabActive : {}),
-                        }}
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div ref={sortRef} style={{ position: "relative" }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowSortMenu((prev) => !prev)}
-                    style={styles.sortBtn}
-                  >
-                    <span>Sort: {activeSortLabel}</span>
-                    <svg
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke={colors.textMuted}
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <polyline points="6 9 12 15 18 9" />
-                    </svg>
-                  </button>
-
-                  {showSortMenu && (
-                    <div style={styles.sortDropdown}>
-                      {SORT_OPTIONS.map((option) => (
-                        <button
-                          key={option.id}
-                          type="button"
-                          className="dashboard-menu-item"
-                          onClick={() => {
-                            setSortBy(option.id);
-                            setShowSortMenu(false);
-                          }}
-                          style={{
-                            ...styles.dropdownItem,
-                            fontWeight: sortBy === option.id ? 600 : 400,
-                            color: sortBy === option.id ? colors.primary : colors.textSecondary,
-                          }}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Projects Table Card */}
+              {/* Projects Table / Responsive Card List */}
               {projectsLoading ? (
                 <SkeletonTable rows={3} />
               ) : projectsError ? (
@@ -1754,7 +2027,7 @@ export default function Dashboard({ session }) {
                   title="Start your first project"
                   description="Create a project to share code with classmates, or join one using a maintainer's 6-character code."
                   icon={
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                       <line x1="12" y1="11" x2="12" y2="17" />
                       <line x1="9" y1="14" x2="15" y2="14" />
@@ -1766,8 +2039,14 @@ export default function Dashboard({ session }) {
                         Join with code
                       </button>
                       <button type="button" className="dashboard-primary-btn" onClick={() => setShowCreateModal(true)} style={styles.primaryBtn}>
-                        + Create Project
+                        <span style={{ fontSize: "16px", lineHeight: 1, fontWeight: 400 }}>+</span>
+                        <span>Create Project</span>
                       </button>
+                    </>
+                  }
+                  footnote={
+                    <>
+                      Tip: Press <kbd style={styles.inlineKbd}>{SHORTCUT_LABEL}</kbd> anytime to search projects or people.
                     </>
                   }
                 />
@@ -1780,7 +2059,7 @@ export default function Dashboard({ session }) {
                       : "There are no projects in this tab yet."
                   }
                   icon={
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                       <circle cx="11" cy="11" r="8" />
                       <line x1="21" y1="21" x2="16.65" y2="16.65" />
                     </svg>
@@ -1793,12 +2072,16 @@ export default function Dashboard({ session }) {
                     )
                   }
                 />
-              ) : (
-                <div style={styles.tableCard} ref={menuRef}>
-                  <div className="dashboard-table-scroll">
+              ) : (() => {
+                const visibleProjects = showAllProjects ? displayedProjects : displayedProjects.slice(0, 3);
+                const hiddenProjectCount = Math.max(0, displayedProjects.length - 3);
+                const hasMoreProjects = displayedProjects.length > 3;
+
+                return (
+                  <div style={styles.tableCard} ref={menuRef}>
                     <div className="dashboard-table-inner">
                       {/* Table Header */}
-                      <div style={styles.tableHeaderRow}>
+                      <div className="dashboard-table-header" style={styles.tableHeaderRow}>
                         <div style={styles.colHeader}>PROJECT</div>
                         <div style={styles.colHeader}>ROLE</div>
                         <div style={styles.colHeader}>JOIN CODE</div>
@@ -1807,16 +2090,17 @@ export default function Dashboard({ session }) {
                         <div style={{ ...styles.colHeader, textAlign: "right" }}>ACTIONS</div>
                       </div>
 
-                      {/* Table Rows */}
-                      {displayedProjects.map((membership, index) => {
+                      {/* Table Rows (show 3 by default, adapt cleanly into cards on mobile) */}
+                      {visibleProjects.map((membership, index) => {
                         const proj = membership.projects;
                         const isMaintainer = membership.role === "maintainer";
                         const isMenuOpen = openMenuId === proj.id;
                         const isRenaming = renamingId === proj.id;
-                        const isLastRow = index === displayedProjects.length - 1;
+                        const isLastRow = !hasMoreProjects && index === visibleProjects.length - 1;
                         const memberCount = membership.memberCount || 1;
-                        const descriptionText = proj.description?.trim() || "School Project";
+                        const descriptionText = proj.description?.trim() || "Private project workspace";
                         const isCopied = copiedProjectId === proj.id;
+                        const initial = (proj.name?.trim()?.[0] || "P").toUpperCase();
 
                         return (
                           <div
@@ -1841,40 +2125,51 @@ export default function Dashboard({ session }) {
                             }}
                           >
                             {/* PROJECT */}
-                            <div style={styles.cellProject}>
-                              {isRenaming ? (
-                                <input
-                                  autoFocus
-                                  value={renameValue}
-                                  disabled={actionLoading}
-                                  maxLength={80}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) => setRenameValue(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") handleRename(proj.id, proj.name);
-                                    if (e.key === "Escape") setRenamingId(null);
-                                  }}
-                                  onBlur={() => {
-                                    if (!actionLoading) setRenamingId(null);
-                                  }}
-                                  style={styles.renameInput}
-                                  aria-label="New project name"
-                                  title="Enter to save · Esc to cancel"
-                                />
-                              ) : (
-                                <>
-                                  <div style={styles.projectName}>{proj.name}</div>
-                                  <div style={styles.projectSubtitle}>{descriptionText}</div>
-                                </>
-                              )}
+                            <div className="cell-project" style={styles.cellProject}>
+                              <div
+                                style={{
+                                  ...styles.projectMonogram,
+                                  ...(isMaintainer ? styles.projectMonogramMaintainer : {}),
+                                }}
+                                aria-hidden="true"
+                              >
+                                {initial}
+                              </div>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                {isRenaming ? (
+                                  <input
+                                    autoFocus
+                                    value={renameValue}
+                                    disabled={actionLoading}
+                                    maxLength={80}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => setRenameValue(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") handleRename(proj.id, proj.name);
+                                      if (e.key === "Escape") setRenamingId(null);
+                                    }}
+                                    onBlur={() => {
+                                      if (!actionLoading) setRenamingId(null);
+                                    }}
+                                    style={styles.renameInput}
+                                    aria-label="New project name"
+                                    title="Enter to save · Esc to cancel"
+                                  />
+                                ) : (
+                                  <>
+                                    <div style={styles.projectName}>{proj.name}</div>
+                                    <div style={styles.projectSubtitle}>{descriptionText}</div>
+                                  </>
+                                )}
+                              </div>
                             </div>
 
                             {/* ROLE */}
-                            <div style={styles.cellDefault}>
+                            <div className="cell-role" style={styles.cellDefault}>
                               {isMaintainer ? (
-                                <span style={styles.roleMaintainer}>Maintainer</span>
+                                <span style={styles.roleMaintainerBadge}>Maintainer</span>
                               ) : (
-                                <span style={styles.roleContributor}>
+                                <span style={styles.roleContributorBadge}>
                                   <span style={styles.roleDot} aria-hidden="true" />
                                   Contributor
                                 </span>
@@ -1882,7 +2177,10 @@ export default function Dashboard({ session }) {
                             </div>
 
                             {/* JOIN CODE */}
-                            <div style={styles.cellDefault}>
+                            <div
+                              className={`cell-code ${!(isMaintainer && proj.join_code) ? "cell-code-empty" : ""}`}
+                              style={styles.cellDefault}
+                            >
                               {isMaintainer && proj.join_code ? (
                                 <button
                                   type="button"
@@ -1932,17 +2230,17 @@ export default function Dashboard({ session }) {
                             </div>
 
                             {/* MEMBERS */}
-                            <div style={styles.cellMembers}>
+                            <div className="cell-members" style={styles.cellMembers}>
                               {memberCount} {memberCount === 1 ? "member" : "members"}
                             </div>
 
                             {/* UPDATED */}
-                            <div style={styles.cellUpdated}>
+                            <div className="cell-updated" style={styles.cellUpdated}>
                               {formatRelativeTime(membership.updatedAt)}
                             </div>
 
                             {/* ACTIONS */}
-                            <div style={styles.cellActions}>
+                            <div className="cell-actions" style={styles.cellActions}>
                               <span className="row-open-cta" style={styles.openCta}>
                                 Open →
                               </span>
@@ -2043,26 +2341,60 @@ export default function Dashboard({ session }) {
                           </div>
                         );
                       })}
+
+                      {/* Arrow Drop Toggle for Additional Projects (beyond 3) */}
+                      {hasMoreProjects && (
+                        <button
+                          type="button"
+                          className="dashboard-expand-projects-btn"
+                          aria-expanded={showAllProjects}
+                          onClick={() => setShowAllProjects((prev) => !prev)}
+                          style={styles.expandProjectsBtn}
+                        >
+                          <span>
+                            {showAllProjects
+                              ? "Show fewer projects"
+                              : `Show ${hiddenProjectCount} more ${hiddenProjectCount === 1 ? "project" : "projects"}`}
+                          </span>
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            style={{
+                              transform: showAllProjects ? "rotate(180deg)" : "rotate(0deg)",
+                              transition: "transform 0.16s ease",
+                            }}
+                            aria-hidden="true"
+                          >
+                            <polyline points="6 9 12 15 18 9" />
+                          </svg>
+                        </button>
+                      )}
                     </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </>
           ) : (
             /* Quick Sidebar Views: Live Chat, Files & Folders, Feed, Voice / Video */
             <div>
               <div className="dashboard-hero" style={styles.heroRow}>
                 <div>
-                  <h2 style={styles.pageTitle}>
+                  <h1 style={styles.pageTitle}>
                     {activeNav === "chat" && "Live Chat"}
                     {activeNav === "files" && "Files & Folders"}
                     {activeNav === "feed" && "Feed"}
                     {activeNav === "call" && "Voice / Video (Jitsi)"}
-                  </h2>
+                  </h1>
                   <p style={styles.pageSubtitle}>
                     {projects.length > 0
-                      ? "Switch between your joined classes below or open the full project workspace."
-                      : "Join or create a project first to access class tools."}
+                      ? "Switch between your joined projects below or open the full project workspace."
+                      : "Join or create a project first to access workspace tools."}
                   </p>
                 </div>
 
@@ -2079,12 +2411,25 @@ export default function Dashboard({ session }) {
               </div>
 
               {projects.length === 0 ? (
-                <div style={styles.emptyState}>
-                  <p style={styles.emptyText}>No classes joined yet.</p>
-                  <p style={styles.emptySubtext}>
-                    Head back to Projects to create or join your first class.
-                  </p>
-                </div>
+                <EmptyState
+                  title="No projects joined yet"
+                  description="Head back to Projects to create or join your first workspace."
+                  icon={
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                    </svg>
+                  }
+                  actions={
+                    <button
+                      type="button"
+                      className="dashboard-primary-btn"
+                      onClick={() => setActiveNav("projects")}
+                      style={styles.primaryBtn}
+                    >
+                      Go to Projects
+                    </button>
+                  }
+                />
               ) : (
                 <>
                   <div style={styles.quickClassSwitcher}>
@@ -2095,6 +2440,7 @@ export default function Dashboard({ session }) {
                         <button
                           key={proj.id}
                           type="button"
+                          className="dashboard-quick-pill"
                           onClick={() => setQuickProjectId(proj.id)}
                           style={{
                             ...styles.quickClassPill,
@@ -2136,14 +2482,16 @@ export default function Dashboard({ session }) {
                   )}
 
                   {activeQuickMembership && activeNav === "call" && (
-                    <div style={styles.emptyState}>
-                      <p style={styles.emptyText}>
-                        {activeQuickMembership.projects.name} — Jitsi Meet Room
-                      </p>
-                      <p style={styles.emptySubtext}>
-                        Launch an instant voice & video room scoped to this class.
-                      </p>
-                      <div style={{ marginTop: "18px" }}>
+                    <EmptyState
+                      title={`${activeQuickMembership.projects.name} — Jitsi Meet Room`}
+                      description="Launch an instant voice & video room scoped to this project."
+                      icon={
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <polygon points="23 7 16 12 23 17 23 7" />
+                          <rect x="1" y="5" width="15" height="14" rx="2.5" ry="2.5" />
+                        </svg>
+                      }
+                      actions={
                         <a
                           href={`https://meet.jit.si/ramp-up-class-${activeQuickMembership.projects.id}`}
                           target="_blank"
@@ -2153,8 +2501,8 @@ export default function Dashboard({ session }) {
                         >
                           Join Jitsi Room ↗
                         </a>
-                      </div>
-                    </div>
+                      }
+                    />
                   )}
                 </>
               )}
@@ -2242,7 +2590,7 @@ const styles = {
     color: colors.textPrimary,
   },
   sidebar: {
-    width: "242px",
+    width: "248px",
     flexShrink: 0,
     background: `linear-gradient(180deg, ${colors.sidebarBgTop} 0%, ${colors.sidebarBgBottom} 100%)`,
     borderRight: `1px solid ${colors.sidebarBorder}`,
@@ -2254,7 +2602,7 @@ const styles = {
     color: colors.sidebarTextPrimary,
   },
   sidebarHeader: {
-    height: "68px",
+    height: "66px",
     padding: "0 14px 0 18px",
     borderBottom: `1px solid ${colors.sidebarBorder}`,
     display: "flex",
@@ -2266,22 +2614,19 @@ const styles = {
   brandButton: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "10px",
+    gap: "9px",
     padding: 0,
     border: "none",
     backgroundColor: "transparent",
     cursor: "pointer",
   },
-  brandWordmarkDark: {
-    fontSize: "17px",
+  brandWordmark: {
+    fontSize: "16.5px",
     fontWeight: "700",
-    letterSpacing: "-0.025em",
-    background: "linear-gradient(180deg, #0F172A 0%, #334155 100%)",
-    WebkitBackgroundClip: "text",
-    WebkitTextFillColor: "transparent",
-    color: colors.sidebarTextPrimary,
+    letterSpacing: "-0.03em",
+    color: colors.brandInk,
   },
-  sidebarToggleBtnDark: {
+  sidebarToggleBtn: {
     width: "30px",
     height: "30px",
     display: "inline-flex",
@@ -2305,9 +2650,9 @@ const styles = {
     flexDirection: "column",
   },
   sidebarSectionLabel: {
-    fontSize: "11px",
+    fontSize: "10.5px",
     fontWeight: "600",
-    letterSpacing: "0.07em",
+    letterSpacing: "0.08em",
     color: colors.sidebarSection,
     padding: "0 10px 8px",
     textTransform: "uppercase",
@@ -2320,7 +2665,7 @@ const styles = {
   sidebarNavItem: {
     display: "flex",
     alignItems: "center",
-    gap: "11px",
+    gap: "10px",
     width: "100%",
     padding: "9px 11px",
     border: "1px solid transparent",
@@ -2335,9 +2680,24 @@ const styles = {
   sidebarNavItemActive: {
     backgroundColor: colors.sidebarActiveBg,
     borderColor: colors.sidebarActiveBorder,
-    color: colors.primary,
+    color: colors.brandInk,
     fontWeight: "600",
-    boxShadow: "0 1px 2px rgba(15, 23, 42, 0.06)",
+    boxShadow: "0 1px 2px rgba(20, 21, 24, 0.05)",
+  },
+  sidebarCountPill: {
+    padding: "1px 7px",
+    fontSize: "11px",
+    fontWeight: "600",
+    fontVariantNumeric: "tabular-nums",
+    color: colors.sidebarBadgeText,
+    backgroundColor: colors.sidebarBadgeBg,
+    borderRadius: "999px",
+    lineHeight: 1.5,
+  },
+  sidebarCountPillActive: {
+    backgroundColor: colors.bgSurface,
+    color: colors.brandInk,
+    boxShadow: "0 1px 2px rgba(20, 21, 24, 0.06)",
   },
   sidebarClassItem: {
     display: "flex",
@@ -2369,11 +2729,10 @@ const styles = {
     whiteSpace: "nowrap",
   },
   sidebarClassDot: {
-    width: "7px",
-    height: "7px",
+    width: "6px",
+    height: "6px",
     borderRadius: "50%",
-    backgroundColor: colors.contributorDot,
-    boxShadow: "0 0 6px rgba(68, 173, 126, 0.45)",
+    backgroundColor: colors.maintainerTeal,
     flexShrink: 0,
   },
   sidebarMutedNote: {
@@ -2391,8 +2750,8 @@ const styles = {
   },
   jitsiBadge: {
     padding: "2px 7px",
-    fontSize: "11px",
-    fontWeight: "500",
+    fontSize: "10.5px",
+    fontWeight: "600",
     color: colors.sidebarBadgeText,
     backgroundColor: colors.sidebarBadgeBg,
     border: `1px solid ${colors.border}`,
@@ -2407,9 +2766,10 @@ const styles = {
   },
   headerBannerWrap: {
     position: "relative",
-    height: "68px",
+    height: "66px",
     flexShrink: 0,
-    borderBottom: "1px solid rgba(15, 29, 46, 0.12)",
+    borderBottom: `1px solid ${colors.border}`,
+    backgroundColor: colors.sidebarBgTop,
     zIndex: 40,
   },
   scenicBannerSvg: {
@@ -2427,44 +2787,45 @@ const styles = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    gap: "20px",
+    gap: "16px",
     padding: "0 32px",
   },
   headerLeft: {
     display: "flex",
     alignItems: "center",
-    gap: "14px",
+    gap: "12px",
     minWidth: 0,
     flex: 1,
   },
   collapsedBrandCapsule: {
     display: "flex",
     alignItems: "center",
-    gap: "10px",
-    padding: "5px 12px 5px 6px",
-    borderRadius: "10px",
-    backgroundColor: "rgba(255, 255, 255, 0.90)",
-    backdropFilter: "blur(10px)",
-    WebkitBackdropFilter: "blur(10px)",
-    border: "1px solid rgba(255, 255, 255, 0.85)",
+    gap: "9px",
+    padding: "4px 11px 4px 5px",
+    borderRadius: "9px",
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
+    backdropFilter: "blur(8px)",
+    WebkitBackdropFilter: "blur(8px)",
+    border: `1px solid ${colors.border}`,
     boxShadow: shadows.headerControl,
     flexShrink: 0,
   },
   headerSearch: {
     position: "relative",
-    width: "440px",
+    width: "430px",
     maxWidth: "100%",
+    minWidth: 0,
   },
   searchBar: {
     display: "flex",
     alignItems: "center",
     gap: "9px",
     height: "38px",
-    padding: "0 11px 0 13px",
-    backgroundColor: "rgba(255, 255, 255, 0.94)",
-    backdropFilter: "blur(10px)",
-    WebkitBackdropFilter: "blur(10px)",
-    border: "1px solid rgba(255, 255, 255, 0.85)",
+    padding: "0 10px 0 13px",
+    backgroundColor: "rgba(255, 255, 255, 0.92)",
+    backdropFilter: "blur(8px)",
+    WebkitBackdropFilter: "blur(8px)",
+    border: `1px solid ${colors.border}`,
     borderRadius: "9px",
     boxShadow: shadows.headerControl,
     transition: "all 0.15s ease",
@@ -2478,20 +2839,34 @@ const styles = {
     backgroundColor: "transparent",
     border: "none",
     outline: "none",
+    fontFamily: fonts.sans,
   },
   kbd: {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
     padding: "2px 6px",
+    fontSize: "10.5px",
+    fontFamily: fonts.mono,
+    fontWeight: "500",
+    color: colors.textMuted,
+    backgroundColor: colors.bgSubtle,
+    border: `1px solid ${colors.border}`,
+    borderRadius: "5px",
+    lineHeight: 1.2,
+    flexShrink: 0,
+  },
+  inlineKbd: {
+    display: "inline-flex",
+    alignItems: "center",
+    padding: "1px 5px",
+    margin: "0 2px",
     fontSize: "11px",
     fontFamily: fonts.mono,
-    color: colors.textMuted,
-    backgroundColor: "rgba(241, 245, 249, 0.85)",
+    color: colors.textSecondary,
+    backgroundColor: colors.bgSubtle,
     border: `1px solid ${colors.border}`,
     borderRadius: "4px",
-    lineHeight: 1.1,
-    flexShrink: 0,
   },
   clearSearch: {
     border: "none",
@@ -2537,7 +2912,7 @@ const styles = {
   },
   searchScopeBtnActive: {
     backgroundColor: colors.primarySoft,
-    color: colors.primary,
+    color: colors.brandInk,
     fontWeight: 600,
   },
   dropdownResult: {
@@ -2580,7 +2955,7 @@ const styles = {
     borderRadius: "7px",
     backgroundColor: colors.primary,
     color: "#ffffff",
-    fontSize: "13px",
+    fontSize: "12.5px",
     fontWeight: "600",
   },
   searchAvatar: {
@@ -2607,13 +2982,12 @@ const styles = {
     gap: "8px",
     padding: "4px 11px 4px 5px",
     backgroundColor: "rgba(255, 255, 255, 0.90)",
-    backdropFilter: "blur(10px)",
-    WebkitBackdropFilter: "blur(10px)",
-    border: "1px solid rgba(255, 255, 255, 0.80)",
+    backdropFilter: "blur(8px)",
+    WebkitBackdropFilter: "blur(8px)",
+    border: `1px solid ${colors.border}`,
     borderRadius: "999px",
     boxShadow: shadows.headerControl,
     cursor: "pointer",
-    transition: "background-color 0.14s ease",
   },
   avatarCircle: {
     width: "28px",
@@ -2638,18 +3012,22 @@ const styles = {
     alignItems: "center",
     justifyContent: "center",
     fontWeight: "600",
-    fontSize: "12.5px",
+    fontSize: "12px",
   },
   accountName: {
-    fontSize: "13.5px",
+    fontSize: "13px",
     fontWeight: "600",
     color: colors.textPrimary,
+    maxWidth: "140px",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
   accountDropdown: {
     position: "absolute",
     top: "calc(100% + 8px)",
     right: 0,
-    minWidth: "195px",
+    minWidth: "198px",
     backgroundColor: colors.bgSurface,
     border: `1px solid ${colors.border}`,
     borderRadius: "10px",
@@ -2666,68 +3044,86 @@ const styles = {
   },
   main: {
     width: "100%",
-    maxWidth: "1020px",
+    maxWidth: "1040px",
     margin: "0 auto",
-    padding: "42px 36px 64px",
+    padding: "38px 36px 64px",
   },
   heroRow: {
     display: "flex",
     justifyContent: "space-between",
-    alignItems: "flex-start",
+    alignItems: "flex-end",
     gap: "20px",
     marginBottom: "28px",
   },
   titleRow: {
     display: "flex",
-    alignItems: "baseline",
-    gap: "8px",
+    alignItems: "center",
+    gap: "10px",
   },
   pageTitle: {
     margin: 0,
-    fontSize: "27px",
+    fontSize: "28px",
     fontWeight: "700",
-    letterSpacing: "-0.025em",
-    color: colors.textPrimary,
+    letterSpacing: "-0.03em",
+    color: colors.brandInk,
+    lineHeight: 1.15,
+  },
+  titleCountBadge: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: "28px",
+    height: "24px",
+    padding: "0 9px",
+    borderRadius: "999px",
+    fontSize: "12.5px",
+    fontWeight: "600",
+    fontVariantNumeric: "tabular-nums",
+    color: colors.maintainerTeal,
+    backgroundColor: colors.maintainerSoft,
+    border: `1px solid ${colors.maintainerBorder}`,
   },
   pageSubtitle: {
-    margin: "7px 0 0",
+    margin: "8px 0 0",
     fontSize: "14px",
     color: colors.textMuted,
-    lineHeight: 1.45,
+    lineHeight: 1.5,
   },
   heroActions: {
     display: "flex",
     alignItems: "center",
     gap: "10px",
     flexShrink: 0,
-    paddingTop: "2px",
   },
   secondaryBtn: {
-    padding: "9px 16px",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "7px",
+    padding: "9px 15px",
     fontSize: "13.5px",
     fontWeight: "500",
-    backgroundColor: colors.bgSurface,
-    color: colors.textPrimary,
-    border: `1px solid ${colors.border}`,
-    borderRadius: "8px",
+    backgroundColor: "transparent",
+    color: colors.brandInk,
+    border: `1.5px solid ${colors.primary}`,
+    borderRadius: "9px",
     cursor: "pointer",
     boxShadow: shadows.buttonSecondary,
-    transition: "all 0.14s ease",
+    whiteSpace: "nowrap",
   },
   primaryBtn: {
     display: "inline-flex",
     alignItems: "center",
     gap: "7px",
-    padding: "9px 17px",
+    padding: "9px 16px",
     fontSize: "13.5px",
-    fontWeight: "500",
-    backgroundColor: colors.primary,
-    color: "#ffffff",
-    border: `1px solid ${colors.primary}`,
-    borderRadius: "8px",
+    fontWeight: "600",
+    backgroundColor: colors.bgSurface,
+    color: colors.brandInk,
+    border: `1.5px solid ${colors.primary}`,
+    borderRadius: "9px",
     cursor: "pointer",
     boxShadow: shadows.buttonPrimary,
-    transition: "background-color 0.14s ease, border-color 0.14s ease",
+    whiteSpace: "nowrap",
   },
   filterBar: {
     display: "flex",
@@ -2737,12 +3133,59 @@ const styles = {
     borderBottom: `1px solid ${colors.border}`,
     marginBottom: "18px",
   },
+  filterControls: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    flexWrap: "wrap",
+  },
+  overviewToggleBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "6px 11px",
+    marginBottom: "6px",
+    fontSize: "12.5px",
+    fontWeight: "500",
+    color: colors.textSecondary,
+    backgroundColor: colors.bgSubtle,
+    border: `1px solid ${colors.border}`,
+    borderRadius: "8px",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  },
+  overviewToggleBtnActive: {
+    color: colors.brandInk,
+    backgroundColor: colors.bgSurface,
+    borderColor: colors.primary,
+    fontWeight: "600",
+  },
+  expandProjectsBtn: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "7px",
+    width: "100%",
+    padding: "12px 16px",
+    fontSize: "13px",
+    fontWeight: "500",
+    color: colors.textSecondary,
+    backgroundColor: colors.bgSubtle,
+    border: "none",
+    borderTop: `1px solid ${colors.borderSubtle}`,
+    borderBottomLeftRadius: "12px",
+    borderBottomRightRadius: "12px",
+    cursor: "pointer",
+  },
   tabsRow: {
     display: "flex",
     alignItems: "center",
-    gap: "22px",
+    gap: "20px",
   },
   filterTab: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "7px",
     padding: "10px 2px 11px",
     marginBottom: "-1px",
     fontSize: "13.5px",
@@ -2756,29 +3199,51 @@ const styles = {
     borderBottomStyle: "solid",
     borderBottomColor: "transparent",
     cursor: "pointer",
-    transition: "color 0.14s ease",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
   },
   filterTabActive: {
-    color: colors.textPrimary,
+    color: colors.brandInk,
     fontWeight: "600",
     borderBottomColor: colors.primary,
+  },
+  filterTabCount: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: "20px",
+    height: "19px",
+    padding: "0 6px",
+    borderRadius: "999px",
+    fontSize: "11px",
+    fontWeight: "600",
+    fontVariantNumeric: "tabular-nums",
+    color: colors.textMuted,
+    backgroundColor: colors.primarySoft,
+  },
+  filterTabCountActive: {
+    color: colors.brandInk,
+    backgroundColor: colors.sidebarActiveBorder,
   },
   sortBtn: {
     display: "inline-flex",
     alignItems: "center",
     gap: "6px",
-    padding: "6px 4px",
-    fontSize: "13px",
+    padding: "6px 11px",
+    marginBottom: "6px",
+    fontSize: "12.5px",
     color: colors.textSecondary,
-    backgroundColor: "transparent",
-    border: "none",
+    backgroundColor: colors.bgSubtle,
+    border: `1px solid ${colors.border}`,
+    borderRadius: "8px",
     cursor: "pointer",
+    whiteSpace: "nowrap",
   },
   sortDropdown: {
     position: "absolute",
     top: "calc(100% + 4px)",
     right: 0,
-    minWidth: "175px",
+    minWidth: "185px",
     backgroundColor: colors.bgSurface,
     border: `1px solid ${colors.border}`,
     borderRadius: "10px",
@@ -2791,47 +3256,71 @@ const styles = {
   tableCard: {
     backgroundColor: colors.bgSurface,
     border: `1px solid ${colors.border}`,
-    borderRadius: "10px",
+    borderRadius: "12px",
     boxShadow: shadows.card,
   },
   tableHeaderRow: {
     display: "grid",
-    gridTemplateColumns: "minmax(210px, 2.2fr) minmax(120px, 1fr) minmax(125px, 1fr) minmax(105px, 0.9fr) minmax(95px, 0.85fr) minmax(115px, 0.85fr)",
+    gridTemplateColumns:
+      "minmax(220px, 2.3fr) minmax(120px, 1fr) minmax(125px, 1fr) minmax(100px, 0.85fr) minmax(90px, 0.8fr) minmax(110px, 0.85fr)",
     alignItems: "center",
     gap: "16px",
-    padding: "13px 24px",
+    padding: "12px 22px",
     borderBottom: `1px solid ${colors.borderSubtle}`,
     backgroundColor: colors.bgSubtle,
-    borderTopLeftRadius: "10px",
-    borderTopRightRadius: "10px",
+    borderTopLeftRadius: "12px",
+    borderTopRightRadius: "12px",
   },
   colHeader: {
-    fontSize: "11px",
+    fontSize: "10.5px",
     fontWeight: "600",
-    letterSpacing: "0.06em",
+    letterSpacing: "0.07em",
     color: colors.textMuted,
     textTransform: "uppercase",
   },
   tableRow: {
     display: "grid",
-    gridTemplateColumns: "minmax(210px, 2.2fr) minmax(120px, 1fr) minmax(125px, 1fr) minmax(105px, 0.9fr) minmax(95px, 0.85fr) minmax(115px, 0.85fr)",
+    gridTemplateColumns:
+      "minmax(220px, 2.3fr) minmax(120px, 1fr) minmax(125px, 1fr) minmax(100px, 0.85fr) minmax(90px, 0.8fr) minmax(110px, 0.85fr)",
     alignItems: "center",
     gap: "16px",
-    padding: "17px 24px",
+    padding: "16px 22px",
     borderBottom: `1px solid ${colors.borderSubtle}`,
     cursor: "pointer",
     backgroundColor: colors.bgSurface,
   },
   tableRowLast: {
     borderBottom: "none",
-    borderBottomLeftRadius: "10px",
-    borderBottomRightRadius: "10px",
+    borderBottomLeftRadius: "12px",
+    borderBottomRightRadius: "12px",
   },
   cellProject: {
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
     minWidth: 0,
   },
+  projectMonogram: {
+    width: "34px",
+    height: "34px",
+    borderRadius: "9px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    fontSize: "13px",
+    fontWeight: "700",
+    color: colors.textSecondary,
+    backgroundColor: colors.bgSubtle,
+    border: `1px solid ${colors.border}`,
+  },
+  projectMonogramMaintainer: {
+    color: colors.maintainerTeal,
+    backgroundColor: colors.maintainerSoft,
+    borderColor: colors.maintainerBorder,
+  },
   projectName: {
-    fontSize: "14.5px",
+    fontSize: "14px",
     fontWeight: "600",
     color: colors.textPrimary,
     lineHeight: 1.3,
@@ -2840,7 +3329,7 @@ const styles = {
     whiteSpace: "nowrap",
   },
   projectSubtitle: {
-    marginTop: "3px",
+    marginTop: "2px",
     fontSize: "12.5px",
     color: colors.textMuted,
     lineHeight: 1.35,
@@ -2853,18 +3342,30 @@ const styles = {
     alignItems: "center",
     minWidth: 0,
   },
-  roleMaintainer: {
-    fontSize: "13.5px",
-    fontWeight: "600",
-    color: colors.maintainerTeal,
-  },
-  roleContributor: {
+  roleMaintainerBadge: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "7px",
-    fontSize: "13.5px",
-    fontWeight: "400",
+    padding: "3px 9px",
+    borderRadius: "999px",
+    fontSize: "12px",
+    fontWeight: "600",
+    color: colors.maintainerTeal,
+    backgroundColor: colors.maintainerSoft,
+    border: `1px solid ${colors.maintainerBorder}`,
+    whiteSpace: "nowrap",
+  },
+  roleContributorBadge: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "3px 9px",
+    borderRadius: "999px",
+    fontSize: "12px",
+    fontWeight: "500",
     color: colors.textSecondary,
+    backgroundColor: colors.bgSubtle,
+    border: `1px solid ${colors.border}`,
+    whiteSpace: "nowrap",
   },
   roleDot: {
     width: "6px",
@@ -2880,12 +3381,12 @@ const styles = {
     padding: "4px 9px",
     backgroundColor: colors.bgSubtle,
     border: `1px solid ${colors.border}`,
-    borderRadius: "6px",
+    borderRadius: "7px",
     fontFamily: fonts.mono,
     fontSize: "12px",
     fontWeight: "500",
     color: colors.textPrimary,
-    letterSpacing: "0.02em",
+    letterSpacing: "0.03em",
     cursor: "pointer",
     transition: "all 0.14s ease",
   },
@@ -2899,24 +3400,27 @@ const styles = {
     fontSize: "14px",
   },
   cellMembers: {
-    fontSize: "13.5px",
+    fontSize: "13px",
+    fontVariantNumeric: "tabular-nums",
     color: colors.textSecondary,
+    whiteSpace: "nowrap",
   },
   cellUpdated: {
     fontFamily: fonts.mono,
-    fontSize: "12.5px",
+    fontSize: "12px",
     color: colors.textMuted,
+    whiteSpace: "nowrap",
   },
   cellActions: {
     display: "flex",
     justifyContent: "flex-end",
     alignItems: "center",
-    gap: "12px",
+    gap: "10px",
   },
   openCta: {
-    fontSize: "13px",
+    fontSize: "12.5px",
     fontWeight: "600",
-    color: colors.primary,
+    color: colors.brandInk,
     whiteSpace: "nowrap",
   },
   dotMenuBtn: {
@@ -2943,7 +3447,7 @@ const styles = {
     borderRadius: "10px",
     boxShadow: shadows.popover,
     zIndex: 80,
-    minWidth: "165px",
+    minWidth: "168px",
     padding: "6px 0",
     display: "flex",
     flexDirection: "column",
@@ -2972,7 +3476,7 @@ const styles = {
     backgroundColor: colors.bgSurface,
     border: `1px solid ${colors.primary}`,
     boxShadow: `0 0 0 3px ${colors.primaryRing}`,
-    borderRadius: "6px",
+    borderRadius: "7px",
     outline: "none",
   },
   quickClassSwitcher: {
@@ -2997,34 +3501,83 @@ const styles = {
   quickClassPillActive: {
     backgroundColor: colors.primarySoft,
     borderColor: colors.primary,
-    color: colors.primary,
+    color: colors.brandInk,
     fontWeight: "600",
   },
   emptyState: {
     backgroundColor: colors.bgSurface,
     border: `1px solid ${colors.border}`,
-    borderRadius: "10px",
-    padding: "44px 20px",
+    borderRadius: "14px",
+    padding: "52px 28px",
     textAlign: "center",
     boxShadow: shadows.card,
   },
+  emptyIconOuter: {
+    width: "60px",
+    height: "60px",
+    margin: "0 auto 16px",
+    borderRadius: "16px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.bgSubtle,
+    border: `1px solid ${colors.borderSubtle}`,
+  },
+  emptyIconOuterError: {
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.dangerBorder,
+  },
+  emptyIcon: {
+    width: "44px",
+    height: "44px",
+    borderRadius: "11px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: colors.brandInk,
+    backgroundColor: colors.bgSurface,
+    border: `1px solid ${colors.border}`,
+    boxShadow: shadows.card,
+  },
+  emptyIconError: {
+    color: colors.danger,
+    backgroundColor: colors.bgSurface,
+    borderColor: colors.dangerBorder,
+  },
   emptyText: {
     margin: 0,
-    fontSize: "15px",
-    fontWeight: "600",
-    color: colors.textPrimary,
+    fontSize: "16px",
+    fontWeight: "650",
+    letterSpacing: "-0.015em",
+    color: colors.brandInk,
   },
   emptySubtext: {
-    margin: "6px 0 0",
+    margin: "7px auto 0",
+    maxWidth: "400px",
     fontSize: "13.5px",
     color: colors.textMuted,
+    lineHeight: 1.55,
+  },
+  emptyActions: {
+    display: "flex",
+    justifyContent: "center",
+    flexWrap: "wrap",
+    gap: "10px",
+    marginTop: "22px",
+  },
+  emptyFootnote: {
+    marginTop: "20px",
+    paddingTop: "16px",
+    borderTop: `1px solid ${colors.borderSubtle}`,
+    fontSize: "12px",
+    color: colors.textPlaceholder,
   },
   errorBanner: {
     marginBottom: "18px",
     padding: "12px 14px",
     backgroundColor: colors.dangerBg,
     border: `1px solid ${colors.dangerBorder}`,
-    borderRadius: "8px",
+    borderRadius: "9px",
     color: colors.dangerText,
     fontSize: "13px",
   },
@@ -3071,14 +3624,15 @@ const styles = {
     padding: "15px 16px",
     backgroundColor: colors.bgSurface,
     border: `1px solid ${colors.border}`,
-    borderRadius: "10px",
+    borderRadius: "12px",
     boxShadow: shadows.card,
     minWidth: 0,
   },
   statIcon: {
     width: "38px",
     height: "38px",
-    borderRadius: "9px",
+    borderRadius: "10px",
+    border: `1px solid ${colors.borderSubtle}`,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -3093,8 +3647,9 @@ const styles = {
     marginTop: "2px",
     fontSize: "20px",
     fontWeight: "700",
-    letterSpacing: "-0.02em",
-    color: colors.textPrimary,
+    fontVariantNumeric: "tabular-nums",
+    letterSpacing: "-0.025em",
+    color: colors.brandInk,
     lineHeight: 1.2,
   },
   statHint: {
@@ -3105,28 +3660,6 @@ const styles = {
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  emptyIcon: {
-    width: "48px",
-    height: "48px",
-    margin: "0 auto 14px",
-    borderRadius: "12px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    color: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  emptyIconError: {
-    color: colors.danger,
-    backgroundColor: colors.dangerBg,
-  },
-  emptyActions: {
-    display: "flex",
-    justifyContent: "center",
-    flexWrap: "wrap",
-    gap: "10px",
-    marginTop: "18px",
-  },
   dialogOverlay: {
     position: "fixed",
     inset: 0,
@@ -3135,8 +3668,8 @@ const styles = {
     alignItems: "center",
     justifyContent: "center",
     padding: "20px",
-    backgroundColor: "rgba(10, 18, 28, 0.45)",
-    backdropFilter: "blur(2px)",
+    backgroundColor: colors.overlay,
+    backdropFilter: "blur(3px)",
   },
   dialog: {
     width: "100%",
@@ -3156,6 +3689,7 @@ const styles = {
     justifyContent: "center",
     color: colors.danger,
     backgroundColor: colors.dangerBg,
+    border: `1px solid ${colors.dangerBorder}`,
     marginBottom: "14px",
   },
   dialogTitle: {
@@ -3183,8 +3717,8 @@ const styles = {
     color: "#FFFFFF",
     backgroundColor: colors.danger,
     border: `1px solid ${colors.danger}`,
-    borderRadius: "8px",
-    boxShadow: "0 2px 5px rgba(220, 38, 38, 0.22)",
+    borderRadius: "9px",
+    boxShadow: "0 2px 5px rgba(197, 48, 48, 0.22)",
     transition: "background-color 0.14s ease",
   },
   toastStack: {
@@ -3205,11 +3739,11 @@ const styles = {
     gap: "10px",
     padding: "11px 12px 11px 14px",
     fontSize: "13px",
-    color: "#F8FAFC",
-    backgroundColor: "#132235",
-    border: "1px solid rgba(255, 255, 255, 0.08)",
+    color: colors.toastText,
+    backgroundColor: colors.toastBg,
+    border: `1px solid ${colors.toastBorder}`,
     borderRadius: "10px",
-    boxShadow: "0 12px 28px rgba(10, 18, 28, 0.28)",
+    boxShadow: "0 12px 28px rgba(20, 21, 24, 0.24)",
     pointerEvents: "auto",
   },
   toastDot: {
@@ -3221,7 +3755,7 @@ const styles = {
   toastClose: {
     border: "none",
     background: "transparent",
-    color: "#94A3B8",
+    color: colors.textPlaceholder,
     fontSize: "17px",
     lineHeight: 1,
     cursor: "pointer",
