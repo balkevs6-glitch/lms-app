@@ -185,10 +185,21 @@ export async function listProjectFiles(projectId, currentPath = "") {
     return { data: items, error: null };
 }
 
+export const MAX_PROJECT_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
+
 // Upload a single or multiple files
-export async function uploadProjectFile(projectId, currentPath, file) {
+export async function uploadProjectFile(projectId, currentPath, file, { overwrite = false } = {}) {
     if (!file || typeof file.name !== "string") {
         return { data: null, error: new Error("Invalid file provided for upload.") };
+    }
+
+    if (typeof file.size === "number" && file.size > MAX_PROJECT_FILE_BYTES) {
+        return {
+            data: null,
+            error: new Error(
+                `File "${file.name}" exceeds the ${Math.round(MAX_PROJECT_FILE_BYTES / (1024 * 1024))} MB size limit.`
+            ),
+        };
     }
 
     const nameCheck = validateStorageName(file.name);
@@ -201,10 +212,27 @@ export async function uploadProjectFile(projectId, currentPath, file) {
         return { data: null, error: pathError };
     }
 
-    return supabase.storage.from(BUCKET).upload(path, file, {
-        upsert: true,
+    const result = await supabase.storage.from(BUCKET).upload(path, file, {
+        upsert: Boolean(overwrite),
         contentType: getSafeUploadContentType(file),
     });
+
+    if (
+        result.error &&
+        !overwrite &&
+        (result.error.statusCode === "409" ||
+            result.error.status === 409 ||
+            /already exists/i.test(result.error.message || ""))
+    ) {
+        return {
+            data: null,
+            error: new Error(
+                `A file named "${nameCheck.value}" already exists here. Rename or delete it first.`
+            ),
+        };
+    }
+
+    return result;
 }
 
 // Create an empty folder using a hidden .keep file
@@ -222,10 +250,24 @@ export async function createProjectFolder(projectId, currentPath, folderName) {
     const keepPath = `${folderPath}/.keep`;
     const placeholder = new Blob([""], { type: "text/plain" });
 
-    return supabase.storage.from(BUCKET).upload(keepPath, placeholder, {
-        upsert: true,
+    const result = await supabase.storage.from(BUCKET).upload(keepPath, placeholder, {
+        upsert: false,
         contentType: "text/plain",
     });
+
+    if (
+        result.error &&
+        (result.error.statusCode === "409" ||
+            result.error.status === 409 ||
+            /already exists/i.test(result.error.message || ""))
+    ) {
+        return {
+            data: null,
+            error: new Error(`A folder named "${folderCheck.value}" already exists here.`),
+        };
+    }
+
+    return result;
 }
 
 // Rename a file or folder

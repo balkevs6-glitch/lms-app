@@ -107,6 +107,10 @@ export default function FilesTab({ projectId, userId, membership }) {
     // Handle New Folder
     async function handleCreateFolder(e) {
         e.preventDefault();
+        if (!canManageFolders) {
+            setError("Only project maintainers can create folders.");
+            return;
+        }
         const trimmed = newFolderName.trim();
         if (!trimmed) return;
 
@@ -128,6 +132,11 @@ export default function FilesTab({ projectId, userId, membership }) {
 
     // Handle Rename
     async function handleSaveRename(item) {
+        if (!canManageFolders) {
+            setError("Only project maintainers can rename items.");
+            setRenamingId(null);
+            return;
+        }
         const trimmed = renameValue.trim();
         if (!trimmed || trimmed === item.name) {
             setRenamingId(null);
@@ -157,6 +166,10 @@ export default function FilesTab({ projectId, userId, membership }) {
 
     // Handle Delete
     async function handleDeleteItem(item) {
+        if (!canManageFolders) {
+            setError("Only project maintainers can delete items.");
+            return;
+        }
         const confirmMsg =
             item.type === "folder"
                 ? `Delete folder "${item.name}" and all its contents?`
@@ -746,6 +759,7 @@ export default function FilesTab({ projectId, userId, membership }) {
                                 )}
                             </div>
 
+                            {(item.type !== "folder" || canManageFolders) && (
                             <div style={styles.itemRight}>
                                 <button
                                     type="button"
@@ -764,7 +778,7 @@ export default function FilesTab({ projectId, userId, membership }) {
                                         style={styles.dropdownMenu}
                                         onClick={(e) => e.stopPropagation()}
                                     >
-                                        {(item.type !== "folder" || canManageFolders) && (
+                                        {canManageFolders && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -795,7 +809,7 @@ export default function FilesTab({ projectId, userId, membership }) {
                                                 Download
                                             </button>
                                         )}
-                                        {(item.type !== "folder" || canManageFolders) && (
+                                        {canManageFolders && (
                                             <button
                                                 type="button"
                                                 onClick={() => handleDeleteItem(item)}
@@ -807,6 +821,7 @@ export default function FilesTab({ projectId, userId, membership }) {
                                     </div>
                                 )}
                             </div>
+                            )}
                         </div>
                     ))
                 )}

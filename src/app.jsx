@@ -6,14 +6,17 @@ import ForgotPassword from "./pages/forgot_password";
 import ResetPassword from "./pages/reset_password";
 import { supabase } from "./supabaseClient";
 
-// A refresh during recovery must not drop the person onto the dashboard,
-// so we remember "recovery pending" in sessionStorage until it is finished.
+// A refresh or newly opened tab during recovery must not drop the person onto
+// the dashboard, so we remember "recovery pending" across tabs until finished.
 const RECOVERY_KEY = "password_recovery_pending";
 
 function readRecoveryFlag() {
     try {
         if (window.location.hash.includes("type=recovery")) return true;
-        return sessionStorage.getItem(RECOVERY_KEY) === "1";
+        return (
+            localStorage.getItem(RECOVERY_KEY) === "1" ||
+            sessionStorage.getItem(RECOVERY_KEY) === "1"
+        );
     } catch {
         return false;
     }
@@ -21,8 +24,13 @@ function readRecoveryFlag() {
 
 function saveRecoveryFlag(on) {
     try {
-        if (on) sessionStorage.setItem(RECOVERY_KEY, "1");
-        else sessionStorage.removeItem(RECOVERY_KEY);
+        if (on) {
+            localStorage.setItem(RECOVERY_KEY, "1");
+            sessionStorage.setItem(RECOVERY_KEY, "1");
+        } else {
+            localStorage.removeItem(RECOVERY_KEY);
+            sessionStorage.removeItem(RECOVERY_KEY);
+        }
     } catch {
         // storage can be blocked; recovery still works for this page load
     }
@@ -50,6 +58,13 @@ function App() {
 
     useEffect(() => {
         let active = true;
+
+        function handleStorageChange(event) {
+            if (event.key === RECOVERY_KEY) {
+                setRecovering(event.newValue === "1");
+            }
+        }
+        window.addEventListener("storage", handleStorageChange);
 
         // Remove the error from the address bar so a refresh does not show it again
         if (readLinkProblem()) {
@@ -94,6 +109,7 @@ function App() {
 
         return () => {
             active = false;
+            window.removeEventListener("storage", handleStorageChange);
             subscription.unsubscribe();
         };
     }, []);
