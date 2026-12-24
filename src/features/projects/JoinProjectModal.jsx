@@ -1,31 +1,59 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { joinProject } from "./projects";
 import { theme } from "../../theme";
 
 const { colors, fonts, shadows } = theme;
+const JOIN_CODE_RE = /^[A-Z0-9]{6,12}$/;
+const MAX_BURST_FAILURES = 3;
+const COOLDOWN_SECONDS = 15;
 
 export default function JoinProjectModal({ onClose, onJoined }) {
     const [code, setCode] = useState("");
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [failures, setFailures] = useState(0);
+    const [cooldown, setCooldown] = useState(0);
+
+    useEffect(() => {
+        if (cooldown <= 0) return undefined;
+        const timer = window.setTimeout(() => setCooldown((sec) => Math.max(0, sec - 1)), 1000);
+        return () => window.clearTimeout(timer);
+    }, [cooldown]);
 
     async function submit(event) {
         event.preventDefault();
-        if (!code.trim()) {
+        if (loading || cooldown > 0) return;
+
+        const normalized = code.trim().toUpperCase();
+        if (!normalized) {
             setError("Please enter a join code.");
             return;
         }
+        if (!JOIN_CODE_RE.test(normalized)) {
+            setError("Join code must be 6 to 12 letters and numbers.");
+            return;
+        }
+
         setLoading(true);
         setError(null);
-        const { data, error: requestError } = await joinProject(code);
+        const { data, error: requestError } = await joinProject(normalized);
         setLoading(false);
         if (requestError) {
             console.error("Join project error:", requestError);
+            const nextFailures = failures + 1;
+            const rateLimited = /too many|rate limit/i.test(requestError.message || "");
+            setFailures(nextFailures);
+            if (rateLimited || nextFailures >= MAX_BURST_FAILURES) {
+                setCooldown(rateLimited ? 60 : COOLDOWN_SECONDS);
+            }
             setError(requestError.message);
             return;
         }
+        setFailures(0);
         onJoined?.(data);
     }
+
+    const disabled = loading || cooldown > 0;
 
     return (
         <div style={styles.overlay} onClick={onClose}>
@@ -36,7 +64,7 @@ export default function JoinProjectModal({ onClose, onJoined }) {
             >
                 <h2 style={styles.title}>Join Project</h2>
                 <p style={styles.subtitle}>
-                    Enter the 6-character code shared by the project maintainer.
+                    Enter the join code shared by the project maintainer.
                 </p>
 
                 {error && <div style={styles.error}>{error}</div>}
@@ -46,7 +74,9 @@ export default function JoinProjectModal({ onClose, onJoined }) {
                     <input
                         autoFocus
                         value={code}
-                        onChange={(event) => setCode(event.target.value.toUpperCase())}
+                        onChange={(event) =>
+                            setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+                        }
                         placeholder="e.g. XFJ85U"
                         disabled={loading}
                         maxLength={12}
@@ -65,10 +95,18 @@ export default function JoinProjectModal({ onClose, onJoined }) {
                     </button>
                     <button
                         type="submit"
-                        disabled={loading}
-                        style={styles.submitBtn}
+                        disabled={disabled}
+                        style={{
+                            ...styles.submitBtn,
+                            opacity: disabled ? 0.65 : 1,
+                            cursor: disabled ? "not-allowed" : "pointer",
+                        }}
                     >
-                        {loading ? "Joining..." : "Join Project"}
+                        {loading
+                            ? "Joining..."
+                            : cooldown > 0
+                              ? `Wait ${cooldown}s`
+                              : "Join Project"}
                     </button>
                 </div>
             </form>

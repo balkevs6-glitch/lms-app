@@ -8,14 +8,27 @@ export async function getUserProfile(userId) {
         .single();
 }
 
-export async function searchUsers(searchTerm) {
-    const term = searchTerm.trim();
-    if (!term) return { data: [], error: null };
+export function escapeIlikePattern(value) {
+    return String(value).replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
 
+export async function searchUsers(searchTerm) {
+    const term = String(searchTerm || "").trim();
+    if (term.length < 2) return { data: [], error: null };
+
+    // Prefer scoped teammate search RPC when deployed via docs/migration_medium_security_hardening.sql.
+    const rpcRes = await supabase.rpc("search_project_users", {
+        p_search_term: term,
+    });
+    if (!rpcRes.error) {
+        return { data: rpcRes.data || [], error: null };
+    }
+
+    const escaped = escapeIlikePattern(term);
     return supabase
         .from("users")
         .select("id, name, avatar_url, is_active")
-        .ilike("name", `%${term}%`)
+        .ilike("name", `%${escaped}%`)
         .eq("is_active", true)
         .order("name", { ascending: true })
         .limit(20);

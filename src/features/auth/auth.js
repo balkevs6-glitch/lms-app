@@ -9,9 +9,9 @@ export function isValidEmail(email) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim());
 }
 
-// Returns an error message, or null when the password is acceptable.
-export function validateNewPassword(password, confirmPassword) {
-    if (!password) return "Enter a new password.";
+// Returns an error message, or null when the password meets length rules.
+export function validatePassword(password) {
+    if (!password) return "Enter a password.";
 
     if (password.length < MIN_PASSWORD_LENGTH) {
         return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
@@ -20,6 +20,16 @@ export function validateNewPassword(password, confirmPassword) {
     if (password.length > MAX_PASSWORD_LENGTH) {
         return `Password must be ${MAX_PASSWORD_LENGTH} characters or fewer.`;
     }
+
+    return null;
+}
+
+// Returns an error message, or null when the password is acceptable.
+export function validateNewPassword(password, confirmPassword) {
+    if (!password) return "Enter a new password.";
+
+    const passwordError = validatePassword(password);
+    if (passwordError) return passwordError;
 
     if (password !== confirmPassword) {
         return "The two passwords do not match.";

@@ -1,5 +1,11 @@
 import { useState } from "react";
 import { supabase } from "../supabaseClient";
+import {
+  MIN_PASSWORD_LENGTH,
+  MAX_PASSWORD_LENGTH,
+  isValidEmail,
+  validatePassword,
+} from "../features/auth/auth";
 
 export default function SignUp({ onNavigateToLogin, onSignupComplete }) {
   const [name, setName] = useState("");
@@ -10,16 +16,41 @@ export default function SignUp({ onNavigateToLogin, onSignupComplete }) {
 
   async function handleSignup(e) {
     e.preventDefault();
+
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (!trimmedName) {
+      setMessage({ type: "error", text: "Enter your full name." });
+      return;
+    }
+
+    if (trimmedName.length > 80) {
+      setMessage({ type: "error", text: "Name must be 80 characters or fewer." });
+      return;
+    }
+
+    if (!isValidEmail(trimmedEmail)) {
+      setMessage({ type: "error", text: "Enter a valid email address." });
+      return;
+    }
+
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      setMessage({ type: "error", text: passwordError });
+      return;
+    }
+
     setLoading(true);
     setMessage(null);
 
     try {
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: trimmedEmail,
         password,
         options: {
           data: {
-            name,
+            name: trimmedName,
           },
         },
       });
@@ -83,6 +114,7 @@ export default function SignUp({ onNavigateToLogin, onSignupComplete }) {
               placeholder="e.g. Alex Smith"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              maxLength={80}
               required
               style={styles.input}
             />
@@ -108,9 +140,13 @@ export default function SignUp({ onNavigateToLogin, onSignupComplete }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              minLength={6}
+              minLength={MIN_PASSWORD_LENGTH}
+              maxLength={MAX_PASSWORD_LENGTH}
               style={styles.input}
             />
+            <span style={{ fontSize: "12px", color: "#9ca3af" }}>
+              At least {MIN_PASSWORD_LENGTH} characters.
+            </span>
           </div>
 
           <button
