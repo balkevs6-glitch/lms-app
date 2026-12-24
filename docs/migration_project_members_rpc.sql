@@ -18,6 +18,12 @@ from public.project_members as pm
 where pm.project_id = p_project_id
     and exists (
         select 1
+        from public.users as caller
+        where caller.id = auth.uid()
+            and caller.is_active = true
+    )
+    and exists (
+        select 1
         from public.project_members as viewer_membership
         where viewer_membership.project_id = p_project_id
             and viewer_membership.user_id = auth.uid()
@@ -38,9 +44,19 @@ security definer
 set search_path = public
 as $$
 declare
+    caller_active boolean;
     caller_role text;
     target_role text;
 begin
+    select u.is_active
+    into caller_active
+    from public.users u
+    where u.id = auth.uid();
+
+    if caller_active is distinct from true then
+        raise exception 'Your account is deactivated';
+    end if;
+
     select pm.role::text
     into caller_role
     from public.project_members pm
