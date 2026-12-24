@@ -11,7 +11,12 @@ export default function ProjectHeader({ projectId, project, membership, onBack, 
                 {onBack && <button onClick={onBack} style={styles.button}>← Back</button>}
                 <div>
                     <h1 style={styles.title}>{project?.name}</h1>
-                    <div style={styles.meta}><span>{membership?.role}</span>{project?.join_code && <span>Code: <strong>{project.join_code}</strong></span>}</div>
+                    <div style={styles.meta}>
+                        <span>{membership?.role}</span>
+                        {membership?.role === "maintainer" && project?.join_code && (
+                            <span>Code: <strong>{project.join_code}</strong></span>
+                        )}
+                    </div>
                 </div>
             </div>
             <button type="button" onClick={() => setShowMembers(true)} style={styles.membersButton}>

@@ -1,5 +1,13 @@
 import { supabase } from "../../supabaseClient";
 
+async function fetchProjectJoinCode(projectId) {
+    const { data, error } = await supabase.rpc("get_project_join_code", {
+        p_project_id: projectId,
+    });
+    if (error) return null;
+    return typeof data === "string" ? data : null;
+}
+
 export async function getProject(projectId, userId) {
     const { data: membership, error: membershipError } = await supabase
         .from("project_members")
@@ -12,17 +20,42 @@ export async function getProject(projectId, userId) {
         return { data: null, error: membershipError, reason: "membership" };
     }
 
-    const { data: project, error: projectError } = await supabase
+    const isMaintainer = membership?.role === "maintainer";
+    const baseColumns = "id, name";
+
+    let projectRes = await supabase
         .from("projects")
-        .select("id, name, join_code")
+        .select(isMaintainer ? `${baseColumns}, join_code` : baseColumns)
         .eq("id", projectId)
         .single();
 
-    if (projectError) {
-        return { data: null, error: projectError, reason: "project" };
+    // Support databases where direct SELECT on projects.join_code is revoked
+    // and join codes are fetched exclusively via the maintainer-only RPC.
+    if (isMaintainer && projectRes.error) {
+        const fallback = await supabase
+            .from("projects")
+            .select(baseColumns)
+            .eq("id", projectId)
+            .single();
+
+        if (!fallback.error && fallback.data) {
+            const joinCode = await fetchProjectJoinCode(projectId);
+            projectRes = {
+                data: { ...fallback.data, join_code: joinCode },
+                error: null,
+            };
+        }
     }
 
-    return { data: { membership, project }, error: null };
+    if (projectRes.error) {
+        return { data: null, error: projectRes.error, reason: "project" };
+    }
+
+    const sanitizedProject = isMaintainer
+        ? projectRes.data
+        : { ...projectRes.data, join_code: null };
+
+    return { data: { membership, project: sanitizedProject }, error: null };
 }
 
 export async function getProjectMembers(projectId) {
@@ -32,12 +65,12 @@ export async function getProjectMembers(projectId) {
 
     return {
         data: (data || []).map((member) => ({
-            role: member.member_role,
-            joined_at: member.member_joined_at,
+            role: member.member_role ?? member.role,
+            joined_at: member.member_joined_at ?? member.joined_at,
             users: {
                 id: member.user_id,
-                name: member.member_name,
-                avatar_url: member.member_avatar_url,
+                name: member.member_name ?? member.name,
+                avatar_url: member.member_avatar_url ?? member.avatar_url,
             },
         })),
         error,
@@ -74,17 +107,39 @@ export async function joinProject(code) {
 }
 
 export async function getUserProjects(userId) {
-    const primary = await supabase
+    let usedRestrictedJoinCodeSelect = false;
+
+    let rows = await supabase
         .from("project_members")
         .select("role, joined_at, projects(id, name, description, join_code, created_by, created_at)")
         .eq("user_id", userId);
 
-    const rows = primary.error
-        ? await supabase
-              .from("project_members")
-              .select("role, projects(id, name, description, join_code, created_by)")
-              .eq("user_id", userId)
-        : primary;
+    if (rows.error) {
+        const restrictedPrimary = await supabase
+            .from("project_members")
+            .select("role, joined_at, projects(id, name, description, created_by, created_at)")
+            .eq("user_id", userId);
+
+        if (!restrictedPrimary.error) {
+            rows = restrictedPrimary;
+            usedRestrictedJoinCodeSelect = true;
+        } else {
+            const legacyWithCode = await supabase
+                .from("project_members")
+                .select("role, projects(id, name, description, join_code, created_by)")
+                .eq("user_id", userId);
+
+            if (!legacyWithCode.error) {
+                rows = legacyWithCode;
+            } else {
+                rows = await supabase
+                    .from("project_members")
+                    .select("role, projects(id, name, description, created_by)")
+                    .eq("user_id", userId);
+                usedRestrictedJoinCodeSelect = !rows.error;
+            }
+        }
+    }
 
     if (rows.error || !rows.data || rows.data.length === 0) {
         return rows;
@@ -92,8 +147,13 @@ export async function getUserProjects(userId) {
 
     const validRows = rows.data.filter((row) => row.projects?.id != null);
     const projectIds = validRows.map((row) => row.projects.id);
+    const maintainerProjectIds = usedRestrictedJoinCodeSelect
+        ? validRows
+              .filter((row) => row.role === "maintainer")
+              .map((row) => row.projects.id)
+        : [];
 
-    const [membersByProject, postsRes, messagesRes] = await Promise.all([
+    const [membersByProject, postsRes, messagesRes, joinCodesByProject] = await Promise.all([
         Promise.all(
             projectIds.map(async (projectId) => {
                 const { data, error } = await supabase.rpc("get_project_members", {
@@ -112,7 +172,17 @@ export async function getUserProjects(userId) {
             .select("project_id, created_at")
             .in("project_id", projectIds)
             .order("created_at", { ascending: false }),
+        Promise.all(
+            maintainerProjectIds.map(async (projectId) => ({
+                projectId,
+                joinCode: await fetchProjectJoinCode(projectId),
+            }))
+        ),
     ]);
+
+    const joinCodeMap = new Map(
+        joinCodesByProject.map((entry) => [entry.projectId, entry.joinCode])
+    );
 
     const memberMetaMap = new Map();
     for (const entry of membersByProject) {
@@ -151,7 +221,15 @@ export async function getUserProjects(userId) {
     }
 
     const enriched = validRows.map((row) => {
-        const proj = row.projects;
+        const isMaintainer = row.role === "maintainer";
+        const proj = {
+            ...row.projects,
+            join_code: isMaintainer
+                ? usedRestrictedJoinCodeSelect
+                    ? joinCodeMap.get(row.projects.id) ?? null
+                    : row.projects.join_code ?? null
+                : null,
+        };
         const memberMeta = memberMetaMap.get(proj.id) || { count: 1, latestJoin: null };
         const candidates = [
             proj.created_at,
@@ -169,6 +247,7 @@ export async function getUserProjects(userId) {
 
         return {
             ...row,
+            projects: proj,
             memberCount: memberMeta.count,
             updatedAt,
         };

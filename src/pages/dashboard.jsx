@@ -401,9 +401,34 @@ export default function Dashboard({ session }) {
     setProjectsLoading(false);
   }
 
+  async function loadProfile() {
+    if (!userId) return;
+
+    setLoading(true);
+    setError(null);
+
+    const { data, error: profileErr } = await getUserProfile(userId);
+
+    if (profileErr || !data) {
+      console.error("Error fetching public.users profile:", profileErr);
+      setProfile(null);
+      setError(profileErr?.message || "Account profile could not be verified.");
+    } else {
+      setProfile(data);
+    }
+
+    setLoading(false);
+  }
+
   useEffect(() => {
-    loadProjects();
+    loadProfile();
   }, [userId]);
+
+  useEffect(() => {
+    if (profile?.is_active === true) {
+      loadProjects();
+    }
+  }, [userId, profile?.is_active]);
 
   useEffect(() => {
     if (searchType !== "users" || !searchQuery.trim()) {
@@ -435,28 +460,6 @@ export default function Dashboard({ session }) {
       window.clearTimeout(timer);
     };
   }, [searchQuery, searchType]);
-
-  useEffect(() => {
-    async function loadProfile() {
-      if (!userId) return;
-
-      setLoading(true);
-      setError(null);
-
-      const { data, error: profileErr } = await getUserProfile(userId);
-
-      if (profileErr) {
-        console.error("Error fetching public.users profile:", profileErr);
-        setError(profileErr.message);
-      } else {
-        setProfile(data);
-      }
-
-      setLoading(false);
-    }
-
-    loadProfile();
-  }, [userId]);
 
   // Keyboard shortcuts: Cmd/Ctrl + K or '/' to focus search; Cmd/Ctrl + B to toggle sidebar
   useEffect(() => {
@@ -658,15 +661,18 @@ export default function Dashboard({ session }) {
     "User";
 
   const avatarUrl = profile?.avatar_url || null;
-  const isActive = profile?.is_active !== false;
+  const isDeactivated = profile?.is_active === false;
+  const isActive = !error && profile?.is_active === true;
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
   const searchedProjects = useMemo(() => {
     if (!normalizedSearch) return projects;
-    return projects.filter(({ projects: project }) => {
+    return projects.filter(({ role, projects: project }) => {
       const matchName = project?.name?.toLowerCase().includes(normalizedSearch);
       const matchDesc = project?.description?.toLowerCase().includes(normalizedSearch);
-      const matchCode = project?.join_code?.toLowerCase().includes(normalizedSearch);
+      const matchCode =
+        role === "maintainer" &&
+        project?.join_code?.toLowerCase().includes(normalizedSearch);
       return matchName || matchDesc || matchCode;
     });
   }, [projects, normalizedSearch]);
@@ -746,7 +752,7 @@ export default function Dashboard({ session }) {
     );
   }
 
-  if (!isActive) {
+  if (isDeactivated) {
     return (
       <div style={styles.container}>
         <div style={styles.stateCenter}>
@@ -760,6 +766,31 @@ export default function Dashboard({ session }) {
             <button onClick={handleSignOut} style={{ ...styles.secondaryBtn, marginTop: "16px" }}>
               Sign Out
             </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isActive) {
+    return (
+      <div style={styles.container}>
+        <div style={styles.stateCenter}>
+          <div style={styles.deactivatedCard} role="alert">
+            <h2 style={{ ...styles.pageTitle, fontSize: "20px", color: colors.danger }}>
+              Unable to Verify Account
+            </h2>
+            <p style={{ ...styles.pageSubtitle, marginTop: "8px" }}>
+              We could not confirm your account status ({error || "profile unavailable"}). Please try again or sign out.
+            </p>
+            <div style={{ display: "flex", justifyContent: "center", gap: "10px", marginTop: "16px" }}>
+              <button onClick={loadProfile} style={styles.primaryBtn}>
+                Try Again
+              </button>
+              <button onClick={handleSignOut} style={styles.secondaryBtn}>
+                Sign Out
+              </button>
+            </div>
           </div>
         </div>
       </div>

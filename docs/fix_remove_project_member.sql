@@ -13,9 +13,19 @@ security definer
 set search_path = public
 as $$
 declare
+    caller_active boolean;
     caller_role text;
     target_role text;
 begin
+    select u.is_active
+    into caller_active
+    from public.users u
+    where u.id = auth.uid();
+
+    if caller_active is distinct from true then
+        raise exception 'Your account is deactivated';
+    end if;
+
     select pm.role::text
     into caller_role
     from public.project_members pm
