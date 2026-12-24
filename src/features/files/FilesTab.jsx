@@ -181,7 +181,12 @@ export default function FilesTab({ projectId, userId, membership }) {
     // Handle Download
     async function handleDownload(fileName) {
         setActiveMenuId(null);
-        await downloadProjectFile(projectId, currentFolder, fileName);
+        setError(null);
+        const { error: downloadError } = await downloadProjectFile(projectId, currentFolder, fileName);
+        if (downloadError) {
+            console.error("Download error:", downloadError);
+            setError(downloadError.message || "Failed to download file.");
+        }
     }
 
     async function handleOpenFile(item) {
@@ -205,7 +210,22 @@ export default function FilesTab({ projectId, userId, membership }) {
                 const result = await mammoth.convertToHtml({ arrayBuffer: data });
                 setDocxPreview({
                     name: item.name,
-                    html: DOMPurify.sanitize(result.value),
+                    html: DOMPurify.sanitize(result.value, {
+                        FORBID_TAGS: [
+                            "style",
+                            "form",
+                            "iframe",
+                            "object",
+                            "embed",
+                            "svg",
+                            "math",
+                            "script",
+                            "link",
+                            "meta",
+                            "base",
+                        ],
+                        FORBID_ATTR: ["style", "srcdoc", "formaction"],
+                    }),
                 });
             } catch (conversionError) {
                 console.error("Could not preview Word document:", conversionError);
@@ -234,6 +254,11 @@ export default function FilesTab({ projectId, userId, membership }) {
             return;
         }
 
+        if (!canPreviewFile(item.name) || /\.(svg|html?|xhtml|xml|m?js)$/i.test(item.name)) {
+            setError("This file type cannot be previewed in the browser. Please download it instead.");
+            return;
+        }
+
         const { error: openError } = await openProjectFile(projectId, currentFolder, item.name);
         if (openError) {
             console.error("Could not open file:", openError);
@@ -242,7 +267,7 @@ export default function FilesTab({ projectId, userId, membership }) {
     }
 
     function canPreviewFile(fileName) {
-        return /\.(docx|pdf|png|jpe?g|gif|webp|svg|txt|csv|mp4|webm|mp3|wav)$/i.test(fileName);
+        return /\.(docx|pdf|png|jpe?g|gif|webp|txt|csv|mp4|webm|mp3|wav)$/i.test(fileName);
     }
 
     // Navigate up folder hierarchy

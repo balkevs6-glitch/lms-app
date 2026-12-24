@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { updateUserName, uploadAvatar } from "../auth/users";
+import { AVATAR_ACCEPT, updateUserName, uploadAvatar, validateAvatarFile } from "../auth/users";
 
 export default function EditProfileModal({ userId, currentName, currentAvatarUrl, onClose, onSaved }) {
     const [name, setName] = useState(currentName || "");
@@ -9,11 +9,15 @@ export default function EditProfileModal({ userId, currentName, currentAvatarUrl
     const [error, setError] = useState(null);
     const fileInputRef = useRef(null);
 
-    function handleFileChange(e) {  
+    function handleFileChange(e) {
         const file = e.target.files[0];
         if (!file) return;
-        if (!file.type.startsWith("image/")) { setError("Please pick an image file."); return; }
-        if (file.size > 2 * 1024 * 1024) { setError("Image must be under 2 MB."); return; }
+        const validation = validateAvatarFile(file);
+        if (!validation.valid) {
+            setError(validation.error);
+            e.target.value = "";
+            return;
+        }
         setError(null);
         setAvatarFile(file);
         setPreview(URL.createObjectURL(file));
@@ -74,11 +78,11 @@ export default function EditProfileModal({ userId, currentName, currentAvatarUrl
                         }
                         <div style={styles.avatarOverlay}>📷</div>
                     </button>
-                    <p style={styles.avatarHint}>Click to upload photo<br /><span style={{ color: "#9ca3af" }}>Max 2 MB · JPG / PNG / GIF</span></p>
+                    <p style={styles.avatarHint}>Click to upload photo<br /><span style={{ color: "#9ca3af" }}>Max 2 MB · JPG / PNG / WebP / GIF</span></p>
                     <input
                         ref={fileInputRef}
                         type="file"
-                        accept="image/*"
+                        accept={AVATAR_ACCEPT}
                         style={{ display: "none" }}
                         onChange={handleFileChange}
                     />
