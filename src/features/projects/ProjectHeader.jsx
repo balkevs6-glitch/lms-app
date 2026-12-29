@@ -2,8 +2,17 @@
 import { useState } from "react";
 import ProjectMembersModal from "./ProjectMembersModal";
 
-export default function ProjectHeader({ projectId, project, membership, onBack, onProjectChange }) {
+export default function ProjectHeader({
+    projectId,
+    project,
+    membership,
+    onBack,
+    onProjectChange,
+    onJoinCodeChange,
+    onJoinsLockedChange,
+}) {
     const [showMembers, setShowMembers] = useState(false);
+    const isMaintainer = membership?.role === "maintainer";
 
     return <>
         <header style={styles.header}>
@@ -13,8 +22,11 @@ export default function ProjectHeader({ projectId, project, membership, onBack, 
                     <h1 style={styles.title}>{project?.name}</h1>
                     <div style={styles.meta}>
                         <span>{membership?.role}</span>
-                        {membership?.role === "maintainer" && project?.join_code && (
-                            <span>Code: <strong>{project.join_code}</strong></span>
+                        {isMaintainer && project?.join_code && (
+                            <span>
+                                Code: <strong>{project.join_code}</strong>
+                                {project?.joins_locked ? " (Paused)" : ""}
+                            </span>
                         )}
                     </div>
                 </div>
@@ -26,8 +38,14 @@ export default function ProjectHeader({ projectId, project, membership, onBack, 
         {showMembers && (
             <ProjectMembersModal
                 projectId={projectId}
+                projectName={project?.name || "this project"}
                 currentUserId={membership?.user_id}
-                canManageMembers={membership?.role === "maintainer"}
+                canManageMembers={isMaintainer}
+                joinCode={isMaintainer ? project?.join_code : null}
+                joinsLocked={Boolean(project?.joins_locked)}
+                onJoinCodeRotated={onJoinCodeChange}
+                onJoinsLockedChange={onJoinsLockedChange}
+                onLeftProject={onBack}
                 onClose={() => setShowMembers(false)}
             />
         )}

@@ -43,7 +43,9 @@ export default function ProjectPage({ projectId, session, onBack }) {
 
     return <div style={styles.container}>
         <ProjectHeader projectId={projectId} project={project} membership={membership} onBack={onBack}
-            onProjectChange={(name) => setProject((current) => ({ ...current, name }))} />
+            onProjectChange={(name) => setProject((current) => ({ ...current, name }))}
+            onJoinCodeChange={(join_code) => setProject((current) => ({ ...current, join_code }))}
+            onJoinsLockedChange={(joins_locked) => setProject((current) => ({ ...current, joins_locked }))} />
         <nav style={styles.tabs}>{tabs.map((tab) => <button key={tab.id} onClick={() => setActiveTab(tab.id)}
             style={{ ...styles.tab, ...(activeTab === tab.id ? styles.activeTab : {}) }}>{tab.label}</button>)}</nav>
         <main style={styles.main}>

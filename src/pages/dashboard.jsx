@@ -2584,20 +2584,28 @@ export default function Dashboard({ session }) {
 
       {showCreateModal && (
         <CreateProjectModal
+          userId={userId}
           onClose={() => setShowCreateModal(false)}
           onCreated={() => {
-            setShowCreateModal(false);
             loadProjects();
+          }}
+          onOpenProject={(projectId) => {
+            setShowCreateModal(false);
+            setSelectedProjectId(projectId);
           }}
         />
       )}
 
       {showJoinModal && (
         <JoinProjectModal
+          existingProjects={projects}
           onClose={() => setShowJoinModal(false)}
           onJoined={() => {
-            setShowJoinModal(false);
             loadProjects();
+          }}
+          onOpenProject={(projectId) => {
+            setShowJoinModal(false);
+            setSelectedProjectId(projectId);
           }}
         />
       )}
