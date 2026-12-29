@@ -16,6 +16,7 @@ export async function getMessages(projectId, limit = 50) {
 export async function sendMessage(projectId, senderId, content) {
     return supabase
         .from("messages")
+
         .insert({ project_id: projectId, sender_id: senderId, content: content.trim() })
         .select(MESSAGE_FIELDS)
         .single();

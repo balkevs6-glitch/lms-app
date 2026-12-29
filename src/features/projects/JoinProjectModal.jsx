@@ -21,12 +21,20 @@ function extractJoinedProjectId(data) {
 
 export default function JoinProjectModal({
     existingProjects = [],
+    initialCode = "",
+    onBack,
     onClose,
     onJoined,
     onOpenProject,
 }) {
     const titleId = useId();
-    const [code, setCode] = useState("");
+    const [code, setCode] = useState(() =>
+        String(initialCode || "")
+            .trim()
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "")
+            .slice(0, 12)
+    );
     const [focused, setFocused] = useState(false);
     const [pasted, setPasted] = useState(false);
     const [error, setError] = useState(null);
@@ -55,6 +63,60 @@ export default function JoinProjectModal({
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [loading, onClose]);
+
+    // Auto-preview when opened with a scanned QR join code
+    useEffect(() => {
+        const normalized = String(initialCode || "")
+            .trim()
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "")
+            .slice(0, 12);
+        if (!JOIN_CODE_RE.test(normalized)) return undefined;
+
+        const existingMatch = existingProjects.find(
+            (item) => item.projects?.join_code?.toUpperCase() === normalized
+        );
+        if (existingMatch?.projects?.id) {
+            setAlreadyInProject({
+                id: existingMatch.projects.id,
+                name: existingMatch.projects.name,
+            });
+            return undefined;
+        }
+
+        let active = true;
+        setLoading(true);
+        setError(null);
+
+        previewProjectByCode(normalized).then((previewRes) => {
+            if (!active) return;
+            setLoading(false);
+            if (previewRes.unsupported) return;
+            if (previewRes.error) {
+                setError(previewRes.error.message || "Could not look up that project.");
+                return;
+            }
+            const found = previewRes.data;
+            if (found.already_member) {
+                setAlreadyInProject({
+                    id: found.id ?? null,
+                    name: found.name || "this project",
+                });
+                return;
+            }
+            if (found.joins_locked) {
+                setError(
+                    `"${found.name || "This project"}" is currently locked by its maintainer and not accepting new members.`
+                );
+                return;
+            }
+            setPreview({ ...found, code: normalized });
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [initialCode]);
 
     function recordFailure(err) {
         const nextFailures = failures + 1;
@@ -223,9 +285,20 @@ export default function JoinProjectModal({
                     from { opacity: 0; transform: translateY(6px) scale(0.98); }
                     to { opacity: 1; transform: translateY(0) scale(1); }
                 }
-                .join-modal-close:hover {
+                .join-modal-back:hover:not(:disabled) {
                     background-color: ${colors.bgHover} !important;
+                    border-color: ${colors.borderStrong} !important;
                     color: ${colors.textPrimary} !important;
+                }
+                .join-modal-close:hover:not(:disabled) {
+                    background-color: ${colors.danger} !important;
+                    border-color: ${colors.danger} !important;
+                    color: #FFFFFF !important;
+                    box-shadow: 0 2px 8px rgba(197, 48, 48, 0.28);
+                    transform: scale(1.04);
+                }
+                .join-modal-close:active:not(:disabled) {
+                    transform: scale(0.97);
                 }
                 .join-modal-secondary:hover:not(:disabled) {
                     background-color: ${colors.bgSubtle} !important;
@@ -268,8 +341,12 @@ export default function JoinProjectModal({
                             className="join-modal-close"
                             style={styles.closeBtn}
                             aria-label="Close"
+                            title="Close (Esc)"
                         >
-                            ×
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <line x1="18" y1="6" x2="6" y2="18" />
+                                <line x1="6" y1="6" x2="18" y2="18" />
+                            </svg>
                         </button>
                     </div>
 
@@ -326,8 +403,12 @@ export default function JoinProjectModal({
                             className="join-modal-close"
                             style={styles.closeBtn}
                             aria-label="Close"
+                            title="Close (Esc)"
                         >
-                            ×
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <line x1="18" y1="6" x2="6" y2="18" />
+                                <line x1="6" y1="6" x2="18" y2="18" />
+                            </svg>
                         </button>
                     </div>
 
@@ -376,13 +457,32 @@ export default function JoinProjectModal({
                 >
                     <div style={styles.headerRow}>
                         <div style={styles.headerLeft}>
-                            <div style={styles.iconWrap} aria-hidden="true">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-                                    <polyline points="10 17 15 12 10 7" />
-                                    <line x1="15" y1="12" x2="3" y2="12" />
-                                </svg>
-                            </div>
+                            {onBack && (
+                                <button
+                                    type="button"
+                                    onClick={onBack}
+                                    disabled={loading}
+                                    className="join-modal-back"
+                                    style={styles.backBtn}
+                                    aria-label="Back"
+                                    title="Back"
+                                >
+                                    <svg
+                                        width="16"
+                                        height="16"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2.2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <line x1="19" y1="12" x2="5" y2="12" />
+                                        <polyline points="12 19 5 12 12 5" />
+                                    </svg>
+                                </button>
+                            )}
                             <div>
                                 <h2 id={titleId} style={styles.title}>
                                     {preview ? "Confirm Project" : "Join Project"}
@@ -401,8 +501,12 @@ export default function JoinProjectModal({
                             className="join-modal-close"
                             style={styles.closeBtn}
                             aria-label="Close"
+                            title="Close (Esc)"
                         >
-                            ×
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <line x1="18" y1="6" x2="6" y2="18" />
+                                <line x1="6" y1="6" x2="18" y2="18" />
+                            </svg>
                         </button>
                     </div>
 
@@ -474,7 +578,7 @@ export default function JoinProjectModal({
                                         if (error) setError(null);
                                         if (preview) setPreview(null);
                                     }}
-                                    placeholder="XFJ85U"
+                                    placeholder="EX: XFJ85U"
                                     disabled={loading}
                                     maxLength={12}
                                     autoComplete="off"
@@ -629,18 +733,30 @@ const styles = {
     closeBtn: {
         width: 32,
         height: 32,
-        borderRadius: 8,
-        border: "none",
-        backgroundColor: "transparent",
-        color: colors.textMuted,
-        fontSize: 22,
-        lineHeight: 1,
-        display: "flex",
+        borderRadius: 9,
+        border: `1px solid ${colors.dangerBorder}`,
+        backgroundColor: colors.dangerBg,
+        color: colors.danger,
+        display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
         cursor: "pointer",
         flexShrink: 0,
-        transition: "background-color 120ms ease, color 120ms ease",
+        transition: "all 130ms ease",
+    },
+    backBtn: {
+        width: 32,
+        height: 32,
+        borderRadius: 9,
+        border: `1px solid ${colors.border}`,
+        backgroundColor: colors.bgSubtle,
+        color: colors.textSecondary,
+        cursor: "pointer",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        transition: "all 120ms ease",
     },
     title: {
         margin: 0,

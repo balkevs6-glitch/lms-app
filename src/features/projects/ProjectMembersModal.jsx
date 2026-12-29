@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import ArtisticQrCode from "./ArtisticQrCode";
 import {
     getProjectMemberActivity,
     getProjectMembers,
@@ -65,6 +66,7 @@ export default function ProjectMembersModal({
     const [isJoinsLocked, setIsJoinsLocked] = useState(Boolean(joinsLocked));
     const [copiedCode, setCopiedCode] = useState(false);
     const [copiedMessage, setCopiedMessage] = useState(false);
+    const [showQr, setShowQr] = useState(false);
     const [confirmRotate, setConfirmRotate] = useState(false);
     const [rotating, setRotating] = useState(false);
     const [togglingLock, setTogglingLock] = useState(false);
@@ -468,8 +470,27 @@ export default function ProjectMembersModal({
                                 >
                                     {copiedMessage ? "Sent Text ✓" : "Copy Invite"}
                                 </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowQr((prev) => !prev)}
+                                    disabled={rotating}
+                                    className="members-secondary-btn"
+                                    style={styles.copyCodeBtn}
+                                    aria-expanded={showQr}
+                                >
+                                    {showQr ? "Hide QR" : "QR"}
+                                </button>
                             </div>
                         </div>
+
+                        {showQr && (
+                            <ArtisticQrCode
+                                value={activeJoinCode}
+                                label={projectName}
+                                size={172}
+                                compact
+                            />
+                        )}
                     </div>
                 )}
 
@@ -759,6 +780,7 @@ const styles = {
         width: "100%",
         maxWidth: 536,
         maxHeight: "88vh",
+        overflowY: "auto",
         display: "flex",
         flexDirection: "column",
         padding: 24,

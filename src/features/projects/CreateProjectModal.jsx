@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import QRCode from "qrcode";
+import ArtisticQrCode from "./ArtisticQrCode";
 import { createProject, getProjectJoinCode } from "./projects";
 import { createProjectFolder } from "../files/files";
 import { createPost } from "../feed/posts";
@@ -69,7 +69,6 @@ export default function CreateProjectModal({ userId, onClose, onCreated, onOpenP
     const [created, setCreated] = useState(null);
     const [setupSummary, setSetupSummary] = useState([]);
     const [setupWarnings, setSetupWarnings] = useState([]);
-    const [qrDataUrl, setQrDataUrl] = useState("");
     const [showQr, setShowQr] = useState(false);
     const [copiedCode, setCopiedCode] = useState(false);
     const [copiedInvite, setCopiedInvite] = useState(false);
@@ -83,33 +82,6 @@ export default function CreateProjectModal({ userId, onClose, onCreated, onOpenP
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [loading, onClose]);
-
-    useEffect(() => {
-        let active = true;
-        if (!created?.joinCode) {
-            setQrDataUrl("");
-            return undefined;
-        }
-
-        QRCode.toDataURL(created.joinCode, {
-            width: 148,
-            margin: 1,
-            color: {
-                dark: colors.textPrimary,
-                light: colors.bgSurface,
-            },
-        })
-            .then((url) => {
-                if (active) setQrDataUrl(url);
-            })
-            .catch(() => {
-                if (active) setQrDataUrl("");
-            });
-
-        return () => {
-            active = false;
-        };
-    }, [created?.joinCode]);
 
     async function submit(event) {
         event.preventDefault();
@@ -312,15 +284,13 @@ export default function CreateProjectModal({ userId, onClose, onCreated, onOpenP
                         <div style={styles.codeCard}>
                             <div style={styles.codeHeaderRow}>
                                 <span style={styles.codeLabel}>Invite Kit</span>
-                                {qrDataUrl && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowQr((prev) => !prev)}
-                                        style={styles.qrToggleBtn}
-                                    >
-                                        {showQr ? "Hide QR" : "Show QR"}
-                                    </button>
-                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setShowQr((prev) => !prev)}
+                                    style={styles.qrToggleBtn}
+                                >
+                                    {showQr ? "Hide QR Studio" : "Artistic QR"}
+                                </button>
                             </div>
 
                             <div style={styles.codeRow}>
@@ -352,17 +322,12 @@ export default function CreateProjectModal({ userId, onClose, onCreated, onOpenP
                                 </button>
                             </div>
 
-                            {showQr && qrDataUrl && (
-                                <div style={styles.qrBox}>
-                                    <img
-                                        src={qrDataUrl}
-                                        alt={`QR code for join code ${created.joinCode}`}
-                                        style={styles.qrImg}
-                                    />
-                                    <span style={styles.qrCaption}>
-                                        Scan with any phone camera to grab code <strong>{created.joinCode}</strong>
-                                    </span>
-                                </div>
+                            {showQr && (
+                                <ArtisticQrCode
+                                    value={created.joinCode}
+                                    label={created.name}
+                                    size={184}
+                                />
                             )}
                         </div>
                     ) : (
@@ -905,28 +870,6 @@ const styles = {
         borderRadius: 8,
         cursor: "pointer",
         transition: "all 120ms ease",
-    },
-    qrBox: {
-        marginTop: 12,
-        padding: 12,
-        borderRadius: 10,
-        backgroundColor: colors.bgSurface,
-        border: `1px solid ${colors.border}`,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 8,
-        textAlign: "center",
-    },
-    qrImg: {
-        width: 148,
-        height: 148,
-        borderRadius: 6,
-        display: "block",
-    },
-    qrCaption: {
-        fontSize: 12,
-        color: colors.textMuted,
     },
     codeHint: {
         margin: "10px 0 0",

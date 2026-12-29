@@ -1,5 +1,8 @@
 import CreateProjectModal from "../features/projects/CreateProjectModal";
+import JoinMethodModal from "../features/projects/JoinMethodModal";
 import JoinProjectModal from "../features/projects/JoinProjectModal";
+import ProjectQrModal from "../features/projects/ProjectQrModal";
+import QrScannerModal from "../features/projects/QrScannerModal";
 import ProjectPage from "./project_page";
 import EditProfileModal from "../features/auth/EditProfileModal";
 import FeedTab from "../features/feed/FeedTab";
@@ -324,7 +327,11 @@ export default function Dashboard({ session }) {
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showJoinChoiceModal, setShowJoinChoiceModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
+  const [joinInitialCode, setJoinInitialCode] = useState("");
+  const [showQrScanner, setShowQrScanner] = useState(false);
+  const [qrModalProject, setQrModalProject] = useState(null);
   const [selectedProjectId, setSelectedProjectId] = useState(null);
 
   // Left sidebar state
@@ -980,6 +987,27 @@ export default function Dashboard({ session }) {
           transform: translateX(0);
         }
 
+        .project-table-row .row-qr-popout {
+          opacity: 0;
+          transform: translateX(-6px) scale(0.92);
+          pointer-events: none;
+          transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+        }
+
+        .project-table-row:hover .row-qr-popout,
+        .project-table-row:focus-within .row-qr-popout {
+          opacity: 1;
+          transform: translateX(0) scale(1);
+          pointer-events: auto;
+        }
+
+        .row-qr-popout:hover {
+          background-color: ${colors.primary} !important;
+          border-color: ${colors.primary} !important;
+          color: #FFFFFF !important;
+          box-shadow: 0 2px 8px rgba(20, 21, 24, 0.18);
+        }
+
         .dashboard-dot-btn:hover {
           background-color: ${colors.primarySoft} !important;
           color: ${colors.primary} !important;
@@ -1094,6 +1122,18 @@ export default function Dashboard({ session }) {
           color: ${colors.brandInk} !important;
         }
 
+        .dashboard-sidebar {
+          transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease, visibility 0.22s ease;
+        }
+
+        .dashboard-header-search {
+          transition: margin-left 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .dashboard-collapsed-capsule {
+          transition: opacity 0.16s ease, transform 0.18s ease;
+        }
+
         .dashboard-mobile-backdrop {
           display: none;
         }
@@ -1133,11 +1173,19 @@ export default function Dashboard({ session }) {
             gap: 10px !important;
           }
 
+          .dashboard-collapsed-capsule {
+            position: static !important;
+            transform: none !important;
+            opacity: 1 !important;
+            pointer-events: auto !important;
+          }
+
           .dashboard-header-search {
             flex: 1 1 auto !important;
             width: auto !important;
             max-width: none !important;
             min-width: 0 !important;
+            margin-left: 0 !important;
           }
 
           .dashboard-main {
@@ -1180,6 +1228,12 @@ export default function Dashboard({ session }) {
 
           .project-table-row .row-open-cta {
             display: none !important;
+          }
+
+          .project-table-row .row-qr-popout {
+            opacity: 1 !important;
+            transform: none !important;
+            pointer-events: auto !important;
           }
 
           .project-table-row .cell-role {
@@ -1300,6 +1354,12 @@ export default function Dashboard({ session }) {
           .dashboard-main > * {
             animation: none !important;
           }
+
+          .dashboard-sidebar,
+          .dashboard-header-search,
+          .dashboard-collapsed-capsule {
+            transition: none !important;
+          }
         }
       `}</style>
 
@@ -1311,9 +1371,16 @@ export default function Dashboard({ session }) {
         />
       )}
 
-      {/* Frosted-Glass Collapsible Left Sidebar */}
-      {sidebarOpen && (
-        <aside className="dashboard-sidebar" style={styles.sidebar} aria-label="Primary navigation">
+      {/* Frosted-Glass Overlay Collapsible Left Sidebar */}
+      <aside
+        className="dashboard-sidebar"
+        style={{
+          ...styles.sidebar,
+          ...(sidebarOpen ? styles.sidebarOpen : styles.sidebarClosed),
+        }}
+        aria-label="Primary navigation"
+        aria-hidden={!sidebarOpen}
+      >
           {/* Top Brand Header + Top Sidebar Toggle */}
           <div style={styles.sidebarHeader}>
             <button
@@ -1537,7 +1604,6 @@ export default function Dashboard({ session }) {
             </button>
           </div>
         </aside>
-      )}
 
       {/* Right Workspace Column */}
       <div style={styles.workspaceColumn}>
@@ -1548,37 +1614,50 @@ export default function Dashboard({ session }) {
           <div className="dashboard-header-inner" style={styles.headerInner}>
             <div style={styles.headerLeft}>
               {/* Collapsed top-left Toggle + Brand Capsule */}
-              {!sidebarOpen && (
-                <div className="dashboard-collapsed-capsule" style={styles.collapsedBrandCapsule}>
-                  <button
-                    type="button"
-                    className="header-toggle-btn"
-                    onClick={() => setSidebarOpen(true)}
-                    style={styles.headerToggleBtn}
-                    title="Expand sidebar (Ctrl+B)"
-                    aria-label="Expand sidebar"
+              <div
+                className="dashboard-collapsed-capsule"
+                style={{
+                  ...styles.collapsedBrandCapsule,
+                  ...(sidebarOpen ? styles.collapsedBrandCapsuleHidden : {}),
+                }}
+                aria-hidden={sidebarOpen}
+              >
+                <button
+                  type="button"
+                  className="header-toggle-btn"
+                  onClick={() => setSidebarOpen(true)}
+                  tabIndex={sidebarOpen ? -1 : 0}
+                  style={styles.headerToggleBtn}
+                  title="Expand sidebar (Ctrl+B)"
+                  aria-label="Expand sidebar"
+                >
+                  <SidebarToggleIcon collapsed />
+                </button>
+                <button
+                  type="button"
+                  className="ramp-brand-lockup"
+                  onClick={() => setActiveNav("projects")}
+                  tabIndex={sidebarOpen ? -1 : 0}
+                  style={styles.brandButton}
+                  aria-label="Go to Projects"
+                >
+                  <MetallicLogo size={20} color={colors.headerText} />
+                  <span
+                    className="dashboard-brand-wordmark-compact"
+                    style={styles.headerBrandWordmark}
                   >
-                    <SidebarToggleIcon collapsed />
-                  </button>
-                  <button
-                    type="button"
-                    className="ramp-brand-lockup"
-                    onClick={() => setActiveNav("projects")}
-                    style={styles.brandButton}
-                    aria-label="Go to Projects"
-                  >
-                    <MetallicLogo size={20} color={colors.headerText} />
-                    <span
-                      className="dashboard-brand-wordmark-compact"
-                      style={styles.headerBrandWordmark}
-                    >
-                      ramp-up
-                    </span>
-                  </button>
-                </div>
-              )}
+                    ramp-up
+                  </span>
+                </button>
+              </div>
 
-              <div className="dashboard-header-search" style={styles.headerSearch}>
+              <div
+                className="dashboard-header-search"
+                style={{
+                  ...styles.headerSearch,
+                  marginLeft: sidebarOpen ? "252px" : "162px",
+                }}
+              >
                 <div className="dashboard-search-box" style={styles.searchBar}>
                   <svg
                     width="15"
@@ -1852,7 +1931,7 @@ export default function Dashboard({ session }) {
                   <button
                     type="button"
                     className="dashboard-secondary-btn"
-                    onClick={() => setShowJoinModal(true)}
+                    onClick={() => setShowJoinChoiceModal(true)}
                     style={styles.secondaryBtn}
                   >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -2106,8 +2185,8 @@ export default function Dashboard({ session }) {
                   }
                   actions={
                     <>
-                      <button type="button" className="dashboard-secondary-btn" onClick={() => setShowJoinModal(true)} style={styles.secondaryBtn}>
-                        Join with code
+                      <button type="button" className="dashboard-secondary-btn" onClick={() => setShowJoinChoiceModal(true)} style={styles.secondaryBtn}>
+                        Join Project
                       </button>
                       <button type="button" className="dashboard-primary-btn" onClick={() => setShowCreateModal(true)} style={styles.primaryBtn}>
                         <span style={{ fontSize: "16px", lineHeight: 1, fontWeight: 400 }}>+</span>
@@ -2253,48 +2332,82 @@ export default function Dashboard({ session }) {
                               style={styles.cellDefault}
                             >
                               {isMaintainer && proj.join_code ? (
-                                <button
-                                  type="button"
-                                  className="dashboard-code-pill"
-                                  onClick={(e) => handleCopyCode(e, proj.id, proj.join_code)}
-                                  style={{
-                                    ...styles.joinCodePill,
-                                    ...(isCopied ? styles.joinCodePillCopied : {}),
-                                  }}
-                                  title={isCopied ? "Copied!" : "Copy join code"}
-                                >
-                                  <span>{proj.join_code}</span>
-                                  {isCopied ? (
+                                <div style={styles.codeCellGroup}>
+                                  <button
+                                    type="button"
+                                    className="dashboard-code-pill"
+                                    onClick={(e) => handleCopyCode(e, proj.id, proj.join_code)}
+                                    style={{
+                                      ...styles.joinCodePill,
+                                      ...(isCopied ? styles.joinCodePillCopied : {}),
+                                    }}
+                                    title={isCopied ? "Copied!" : "Copy join code"}
+                                  >
+                                    <span>{proj.join_code}</span>
+                                    {isCopied ? (
+                                      <svg
+                                        width="13"
+                                        height="13"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke={colors.success}
+                                        strokeWidth="2.4"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        aria-hidden="true"
+                                      >
+                                        <polyline points="20 6 9 17 4 12" />
+                                      </svg>
+                                    ) : (
+                                      <svg
+                                        width="13"
+                                        height="13"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke={colors.textMuted}
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        aria-hidden="true"
+                                      >
+                                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                      </svg>
+                                    )}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="row-qr-popout"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setQrModalProject(proj);
+                                    }}
+                                    style={styles.qrPopoutBtn}
+                                    title={`Show QR code for ${proj.name}`}
+                                    aria-label={`Show QR code for ${proj.name}`}
+                                  >
                                     <svg
                                       width="13"
                                       height="13"
                                       viewBox="0 0 24 24"
                                       fill="none"
-                                      stroke={colors.success}
-                                      strokeWidth="2.4"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
                                       strokeLinecap="round"
                                       strokeLinejoin="round"
                                       aria-hidden="true"
                                     >
-                                      <polyline points="20 6 9 17 4 12" />
+                                      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                                      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                                      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                                      <path d="M14 14h3v3h-3z" />
+                                      <path d="M20 14v3h-1" />
+                                      <path d="M14 20h7" />
                                     </svg>
-                                  ) : (
-                                    <svg
-                                      width="13"
-                                      height="13"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke={colors.textMuted}
-                                      strokeWidth="1.8"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      aria-hidden="true"
-                                    >
-                                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                                    </svg>
-                                  )}
-                                </button>
+                                    <span>QR</span>
+                                  </button>
+                                </div>
                               ) : (
                                 <span style={styles.dashMuted}>—</span>
                               )}
@@ -2359,6 +2472,20 @@ export default function Dashboard({ session }) {
                                         }}
                                       >
                                         Copy Join Code
+                                      </button>
+                                    )}
+
+                                    {isMaintainer && proj.join_code && (
+                                      <button
+                                        type="button"
+                                        className="dashboard-menu-item"
+                                        style={styles.dropdownItem}
+                                        onClick={() => {
+                                          setOpenMenuId(null);
+                                          setQrModalProject(proj);
+                                        }}
+                                      >
+                                        Show QR Code
                                       </button>
                                     )}
 
@@ -2596,17 +2723,65 @@ export default function Dashboard({ session }) {
         />
       )}
 
+      {showJoinChoiceModal && (
+        <JoinMethodModal
+          onClose={() => setShowJoinChoiceModal(false)}
+          onSelectScan={() => {
+            setShowJoinChoiceModal(false);
+            setShowQrScanner(true);
+          }}
+          onSelectCode={() => {
+            setShowJoinChoiceModal(false);
+            setJoinInitialCode("");
+            setShowJoinModal(true);
+          }}
+        />
+      )}
+
       {showJoinModal && (
         <JoinProjectModal
           existingProjects={projects}
-          onClose={() => setShowJoinModal(false)}
+          initialCode={joinInitialCode}
+          onBack={() => {
+            setShowJoinModal(false);
+            setJoinInitialCode("");
+            setShowJoinChoiceModal(true);
+          }}
+          onClose={() => {
+            setShowJoinModal(false);
+            setJoinInitialCode("");
+          }}
           onJoined={() => {
             loadProjects();
           }}
           onOpenProject={(projectId) => {
             setShowJoinModal(false);
+            setJoinInitialCode("");
             setSelectedProjectId(projectId);
           }}
+        />
+      )}
+
+      {showQrScanner && (
+        <QrScannerModal
+          onBack={() => {
+            setShowQrScanner(false);
+            setShowJoinChoiceModal(true);
+          }}
+          onClose={() => setShowQrScanner(false)}
+          onCodeScanned={(scannedCode) => {
+            setShowQrScanner(false);
+            setJoinInitialCode(scannedCode);
+            setShowJoinModal(true);
+            pushToast(`Scanned join code ${scannedCode}`);
+          }}
+        />
+      )}
+
+      {qrModalProject && (
+        <ProjectQrModal
+          project={qrModalProject}
+          onClose={() => setQrModalProject(null)}
         />
       )}
 
@@ -2680,10 +2855,27 @@ const styles = {
     borderRight: `1px solid ${colors.sidebarBorder}`,
     display: "flex",
     flexDirection: "column",
-    position: "sticky",
+    position: "fixed",
     top: 0,
+    left: 0,
+    bottom: 0,
     height: "100vh",
+    zIndex: 60,
     color: colors.sidebarTextPrimary,
+  },
+  sidebarOpen: {
+    transform: "translateX(0)",
+    opacity: 1,
+    visibility: "visible",
+    pointerEvents: "auto",
+    boxShadow: "6px 0 28px rgba(17, 18, 22, 0.10)",
+  },
+  sidebarClosed: {
+    transform: "translateX(-100%)",
+    opacity: 0,
+    visibility: "hidden",
+    pointerEvents: "none",
+    boxShadow: "none",
   },
   sidebarHeader: {
     height: "66px",
@@ -2942,6 +3134,7 @@ const styles = {
     padding: "0 32px",
   },
   headerLeft: {
+    position: "relative",
     display: "flex",
     alignItems: "center",
     gap: "12px",
@@ -2949,6 +3142,10 @@ const styles = {
     flex: 1,
   },
   collapsedBrandCapsule: {
+    position: "absolute",
+    left: 0,
+    top: "50%",
+    transform: "translateY(-50%)",
     display: "flex",
     alignItems: "center",
     gap: "9px",
@@ -2958,6 +3155,13 @@ const styles = {
     border: `1px solid ${colors.headerBorder}`,
     boxShadow: shadows.headerControl,
     flexShrink: 0,
+    opacity: 1,
+    pointerEvents: "auto",
+  },
+  collapsedBrandCapsuleHidden: {
+    opacity: 0,
+    transform: "translateY(-50%) scale(0.96)",
+    pointerEvents: "none",
   },
   headerToggleBtn: {
     width: "30px",
@@ -2981,6 +3185,7 @@ const styles = {
   },
   headerSearch: {
     position: "relative",
+    flex: "0 1 430px",
     width: "430px",
     maxWidth: "100%",
     minWidth: 0,
@@ -3427,7 +3632,7 @@ const styles = {
   tableHeaderRow: {
     display: "grid",
     gridTemplateColumns:
-      "minmax(220px, 2.3fr) minmax(120px, 1fr) minmax(125px, 1fr) minmax(100px, 0.85fr) minmax(90px, 0.8fr) minmax(110px, 0.85fr)",
+      "minmax(200px, 2.15fr) minmax(115px, 0.95fr) minmax(176px, 1.3fr) minmax(96px, 0.8fr) minmax(88px, 0.75fr) minmax(108px, 0.85fr)",
     alignItems: "center",
     gap: "16px",
     padding: "12px 22px",
@@ -3446,7 +3651,7 @@ const styles = {
   tableRow: {
     display: "grid",
     gridTemplateColumns:
-      "minmax(220px, 2.3fr) minmax(120px, 1fr) minmax(125px, 1fr) minmax(100px, 0.85fr) minmax(90px, 0.8fr) minmax(110px, 0.85fr)",
+      "minmax(200px, 2.15fr) minmax(115px, 0.95fr) minmax(176px, 1.3fr) minmax(96px, 0.8fr) minmax(88px, 0.75fr) minmax(108px, 0.85fr)",
     alignItems: "center",
     gap: "16px",
     padding: "16px 22px",
@@ -3539,6 +3744,12 @@ const styles = {
     backgroundColor: colors.contributorDot,
     flexShrink: 0,
   },
+  codeCellGroup: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    flexWrap: "nowrap",
+  },
   joinCodePill: {
     display: "inline-flex",
     alignItems: "center",
@@ -3559,6 +3770,23 @@ const styles = {
     backgroundColor: colors.successBg,
     borderColor: colors.successBorder,
     color: colors.success,
+  },
+  qrPopoutBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+    padding: "4px 8px",
+    backgroundColor: colors.bgSurface,
+    border: `1px solid ${colors.borderStrong}`,
+    borderRadius: "7px",
+    fontFamily: fonts.sans,
+    fontSize: "11.5px",
+    fontWeight: "600",
+    color: colors.textPrimary,
+    cursor: "pointer",
+    flexShrink: 0,
+    whiteSpace: "nowrap",
+    boxShadow: "0 1px 2px rgba(20, 21, 24, 0.06)",
   },
   dashMuted: {
     color: colors.textPlaceholder,
