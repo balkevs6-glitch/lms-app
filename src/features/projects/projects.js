@@ -8,6 +8,52 @@ async function fetchProjectJoinCode(projectId) {
     return typeof data === "string" ? data : null;
 }
 
+function isMissingFunctionError(error) {
+    if (!error) return false;
+    const msg = String(error.message || "");
+    return (
+        error.code === "PGRST202" ||
+        error.code === "42883" ||
+        /could not find the function/i.test(msg) ||
+        /function .* does not exist/i.test(msg)
+    );
+}
+
+/**
+ * Extracts a 6-12 character uppercase alphanumeric join code from raw input
+ * or a pasted invite message (e.g. "Join DSA Lab — Code: XFJ85U").
+ */
+export function extractJoinCodeFromText(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return "";
+
+    const compact = text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (/^[A-Z0-9]{6,12}$/.test(compact) && !/\s/.test(text)) {
+        return compact;
+    }
+
+    // Prefer a token immediately after "code:" or "code"
+    const labeled = text.match(/code\s*[:#-]?\s*([A-Za-z0-9]{6,12})\b/i);
+    if (labeled?.[1]) {
+        return labeled[1].toUpperCase();
+    }
+
+    // Otherwise prefer an alphanumeric token containing at least one digit (typical join code)
+    const tokens = text.match(/\b[A-Za-z0-9]{6,12}\b/g) || [];
+    const mixedToken = tokens.find((tok) => /[A-Za-z]/.test(tok) && /\d/.test(tok));
+    if (mixedToken) {
+        return mixedToken.toUpperCase();
+    }
+
+    // Fall back to an all-uppercase 6-12 char token (e.g. "ABCDEF")
+    const upperToken = tokens.find((tok) => /^[A-Z0-9]{6,12}$/.test(tok));
+    if (upperToken) {
+        return upperToken;
+    }
+
+    return compact.slice(0, 12);
+}
+
 export async function getProject(projectId, userId) {
     const { data: membership, error: membershipError } = await supabase
         .from("project_members")
@@ -21,41 +67,49 @@ export async function getProject(projectId, userId) {
     }
 
     const isMaintainer = membership?.role === "maintainer";
-    const baseColumns = "id, name";
+    const selectCandidates = isMaintainer
+        ? [
+              { cols: "id, name, join_code, joins_locked", needsRpcCode: false },
+              { cols: "id, name, joins_locked", needsRpcCode: true },
+              { cols: "id, name, join_code", needsRpcCode: false },
+              { cols: "id, name", needsRpcCode: true },
+          ]
+        : [
+              { cols: "id, name, joins_locked", needsRpcCode: false },
+              { cols: "id, name", needsRpcCode: false },
+          ];
 
-    let projectRes = await supabase
-        .from("projects")
-        .select(isMaintainer ? `${baseColumns}, join_code` : baseColumns)
-        .eq("id", projectId)
-        .single();
-
-    // Support databases where direct SELECT on projects.join_code is revoked
-    // and join codes are fetched exclusively via the maintainer-only RPC.
-    if (isMaintainer && projectRes.error) {
-        const fallback = await supabase
+    let projectRes = { data: null, error: null };
+    for (const candidate of selectCandidates) {
+        const res = await supabase
             .from("projects")
-            .select(baseColumns)
+            .select(candidate.cols)
             .eq("id", projectId)
             .single();
 
-        if (!fallback.error && fallback.data) {
-            const joinCode = await fetchProjectJoinCode(projectId);
+        if (!res.error && res.data) {
+            let joinCode = res.data.join_code ?? null;
+            if (isMaintainer && candidate.needsRpcCode) {
+                joinCode = await fetchProjectJoinCode(projectId);
+            }
             projectRes = {
-                data: { ...fallback.data, join_code: joinCode },
+                data: {
+                    ...res.data,
+                    joins_locked: Boolean(res.data.joins_locked),
+                    join_code: isMaintainer ? joinCode : null,
+                },
                 error: null,
             };
+            break;
         }
+        projectRes = res;
     }
 
-    if (projectRes.error) {
+    if (projectRes.error || !projectRes.data) {
         return { data: null, error: projectRes.error, reason: "project" };
     }
 
-    const sanitizedProject = isMaintainer
-        ? projectRes.data
-        : { ...projectRes.data, join_code: null };
-
-    return { data: { membership, project: sanitizedProject }, error: null };
+    return { data: { membership, project: projectRes.data }, error: null };
 }
 
 export async function getProjectMembers(projectId) {
@@ -77,11 +131,87 @@ export async function getProjectMembers(projectId) {
     };
 }
 
+export async function getProjectMemberActivity(projectId) {
+    const [postsRes, messagesRes] = await Promise.all([
+        supabase
+            .from("posts")
+            .select("author_id, created_at")
+            .eq("project_id", projectId),
+        supabase
+            .from("messages")
+            .select("sender_id, created_at")
+            .eq("project_id", projectId),
+    ]);
+
+    const activityByUser = new Map();
+    const touch = (uid, kind, createdAt) => {
+        if (!uid) return;
+        const entry = activityByUser.get(uid) || { posts: 0, messages: 0, lastActiveAt: null };
+        entry[kind] += 1;
+        if (createdAt && (!entry.lastActiveAt || new Date(createdAt) > new Date(entry.lastActiveAt))) {
+            entry.lastActiveAt = createdAt;
+        }
+        activityByUser.set(uid, entry);
+    };
+
+    if (!postsRes.error && Array.isArray(postsRes.data)) {
+        for (const post of postsRes.data) {
+            touch(post.author_id, "posts", post.created_at);
+        }
+    }
+    if (!messagesRes.error && Array.isArray(messagesRes.data)) {
+        for (const msg of messagesRes.data) {
+            touch(msg.sender_id, "messages", msg.created_at);
+        }
+    }
+
+    return { data: activityByUser, error: null };
+}
+
 export async function removeProjectMember(projectId, userId) {
     return supabase.rpc("remove_project_member", {
         p_project_id: projectId,
         p_user_id: userId,
     });
+}
+
+export async function setProjectMemberRole(projectId, userId, role) {
+    const { data, error } = await supabase.rpc("set_project_member_role", {
+        p_project_id: projectId,
+        p_user_id: userId,
+        p_role: role,
+    });
+
+    if (isMissingFunctionError(error)) {
+        return {
+            data: null,
+            error: {
+                message:
+                    "Role updates require running docs/migration_project_modal_features.sql in Supabase first.",
+            },
+        };
+    }
+
+    return { data, error };
+}
+
+export async function setProjectJoinsLocked(projectId, locked) {
+    const { data, error } = await supabase.rpc("set_project_joins_locked", {
+        p_project_id: projectId,
+        p_locked: Boolean(locked),
+    });
+
+    if (isMissingFunctionError(error)) {
+        return {
+            data: null,
+            error: {
+                message:
+                    "Locking joins requires running docs/migration_project_modal_features.sql in Supabase first.",
+            },
+        };
+    }
+
+    return { data, error };
 }
 
 export async function createProject(name, description = null) {
@@ -91,16 +221,53 @@ export async function createProject(name, description = null) {
     });
 }
 
+export async function previewProjectByCode(code) {
+    const { data, error } = await supabase.rpc("preview_project_by_code", {
+        p_code: code.trim().toUpperCase(),
+    });
+
+    if (isMissingFunctionError(error)) {
+        return { data: null, error: null, unsupported: true };
+    }
+
+    if (error) {
+        if (error.message?.includes("No project found")) {
+            return { data: null, error: { message: "No project found with that code." }, unsupported: false };
+        }
+        return { data: null, error, unsupported: false };
+    }
+
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) {
+        return { data: null, error: { message: "No project found with that code." }, unsupported: false };
+    }
+
+    return { data: row, error: null, unsupported: false };
+}
+
 export async function joinProject(code) {
     const { data, error } = await supabase.rpc("join_project", {
         code: code.trim().toUpperCase(),
     });
 
     if (error?.code === "23505") {
-        return { data: null, error: { message: "You're already in this project." } };
+        return {
+            data: null,
+            error: {
+                code: "23505",
+                alreadyMember: true,
+                message: "You're already a member of this project.",
+            },
+        };
     }
     if (error?.message?.includes("No project found")) {
         return { data: null, error: { message: "No project found with that code." } };
+    }
+    if (/not accepting new members|locked/i.test(error?.message || "")) {
+        return {
+            data: null,
+            error: { message: "This project is currently locked and not accepting new members." },
+        };
     }
 
     return { data, error };
@@ -254,6 +421,47 @@ export async function getUserProjects(userId) {
     });
 
     return { data: enriched, error: null };
+}
+
+export async function getProjectJoinCode(projectId) {
+    const rpcCode = await fetchProjectJoinCode(projectId);
+    if (rpcCode) {
+        return { data: rpcCode, error: null };
+    }
+
+    const { data, error } = await supabase
+        .from("projects")
+        .select("join_code")
+        .eq("id", projectId)
+        .single();
+
+    if (error) {
+        return { data: null, error };
+    }
+
+    return { data: data?.join_code || null, error: null };
+}
+
+export async function rotateProjectJoinCode(projectId) {
+    const { data, error } = await supabase.rpc("rotate_project_join_code", {
+        p_project_id: projectId,
+    });
+
+    if (isMissingFunctionError(error)) {
+        return {
+            data: null,
+            error: {
+                message:
+                    "Rotating join codes requires running docs/migration_medium_security_hardening.sql in Supabase first.",
+            },
+        };
+    }
+
+    if (error) {
+        return { data: null, error };
+    }
+
+    return { data: typeof data === "string" ? data : null, error: null };
 }
 
 export async function renameProject(projectId, name) {
