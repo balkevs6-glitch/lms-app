@@ -1,64 +1,306 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import mammoth from "mammoth/mammoth.browser";
-import DOMPurify from "dompurify";
+import FilePreviewModal from "./FilePreviewModal";
+import { renderSafeMarkdown, sanitizeHtml } from "./markdown";
 import {
-    listProjectFiles,
-    uploadProjectFile,
+    canPreviewFileName,
     createProjectFolder,
-    renameProjectItem,
     deleteProjectItem,
+    downloadFolderAsZip,
     downloadProjectFile,
+    downloadSelectedAsZip,
+    formatFileSize,
+    getAllProjectFileMetadata,
+    getPreviewKind,
+    getProjectFilePreviewUrl,
+    listAllProjectFolders,
+    listProjectFiles,
+    makeUniqueFileName,
+    moveProjectItem,
     openProjectFile,
-    readProjectTextFile,
     readProjectDocxFile,
+    readProjectTextFile,
+    renameProjectItem,
+    searchProjectFilesRecursive,
+    shouldSkipUploadedPath,
+    uploadProjectFile,
+    upsertFileMetadata,
 } from "./files";
+import { theme } from "../../theme";
+
+const { colors, fonts, shadows } = theme;
+
+const CATEGORY_FILTERS = [
+    { id: "all", label: "All" },
+    { id: "folder", label: "Folders" },
+    { id: "code", label: "Code" },
+    { id: "docs", label: "Docs" },
+    { id: "images", label: "Images" },
+    { id: "archives", label: "Archives" },
+];
+
+const SORT_OPTIONS = [
+    { id: "name", label: "Folders & Name" },
+    { id: "newest", label: "Newest" },
+    { id: "size", label: "Largest" },
+];
+
+function joinPath(base, sub) {
+    const a = String(base || "").replace(/^\/+|\/+$/g, "");
+    const b = String(sub || "").replace(/^\/+|\/+$/g, "");
+    if (!a) return b;
+    if (!b) return a;
+    return `${a}/${b}`;
+}
+
+function formatShortDate(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+// Recursively read dropped FileSystemEntry trees (supports dragging whole folders)
+async function collectDroppedFiles(dataTransfer) {
+    const items = Array.from(dataTransfer?.items || []);
+    const entries = items
+        .map((item) => (typeof item.webkitGetAsEntry === "function" ? item.webkitGetAsEntry() : null))
+        .filter(Boolean);
+
+    if (entries.length === 0) {
+        return Array.from(dataTransfer?.files || []).map((file) => ({
+            file,
+            relativePath: file.webkitRelativePath || file.name,
+        }));
+    }
+
+    const collected = [];
+
+    async function readEntry(entry, prefix) {
+        if (entry.isFile) {
+            await new Promise((resolve) => {
+                entry.file(
+                    (file) => {
+                        const rel = prefix ? `${prefix}/${file.name}` : file.name;
+                        collected.push({ file, relativePath: rel });
+                        resolve();
+                    },
+                    () => resolve()
+                );
+            });
+            return;
+        }
+
+        if (entry.isDirectory) {
+            const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+            if (shouldSkipUploadedPath(nextPrefix)) return;
+
+            const reader = entry.createReader();
+            const readBatch = () =>
+                new Promise((resolve) => {
+                    reader.readEntries(
+                        (batch) => resolve(batch || []),
+                        () => resolve([])
+                    );
+                });
+
+            while (true) {
+                const batch = await readBatch();
+                if (batch.length === 0) break;
+                for (const child of batch) {
+                    await readEntry(child, nextPrefix);
+                }
+            }
+        }
+    }
+
+    for (const entry of entries) {
+        await readEntry(entry, "");
+    }
+
+    return collected;
+}
 
 export default function FilesTab({ projectId, userId, membership }) {
     const fileInputRef = useRef(null);
+    const folderInputRef = useRef(null);
+    const conflictResolverRef = useRef(null);
+
     const [currentFolder, setCurrentFolder] = useState("");
     const [files, setFiles] = useState([]);
+    const [metaMap, setMetaMap] = useState(() => new Map());
+    const [metaSupported, setMetaSupported] = useState(true);
+
     const [loading, setLoading] = useState(true);
     const [uploading, setUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(null);
+    const [zipProgress, setZipProgress] = useState(null);
     const [actionLoading, setActionLoading] = useState(false);
+
     const [error, setError] = useState(null);
-    const [textPreview, setTextPreview] = useState(null);
-    const [docxPreview, setDocxPreview] = useState(null);
-    const [textPreviewLoading, setTextPreviewLoading] = useState(false);
+    const [notice, setNotice] = useState(null);
 
+    // Drag & Drop + Upload Note
+    const [isDragging, setIsDragging] = useState(false);
+    const [uploadNote, setUploadNote] = useState("");
+
+    // Search, Filter & Sort
     const [searchQuery, setSearchQuery] = useState("");
-    const [showSearch, setShowSearch] = useState(false);
-    const [showNewFolderModal, setShowNewFolderModal] = useState(false);
-    const [newFolderName, setNewFolderName] = useState("");
-    const [showUploadPermissionModal, setShowUploadPermissionModal] = useState(false);
-    const [activeMenuId, setActiveMenuId] = useState(null);
+    const [searchScope, setSearchScope] = useState("folder"); // "folder" | "project"
+    const [globalResults, setGlobalResults] = useState([]);
+    const [globalSearching, setGlobalSearching] = useState(false);
+    const [categoryFilter, setCategoryFilter] = useState("all");
+    const [sortBy, setSortBy] = useState("name");
 
-    // Rename state
+    // Selection & Row Menus
+    const [selectedIds, setSelectedIds] = useState(() => new Set());
+    const [activeMenuId, setActiveMenuId] = useState(null);
+    const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+    const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+
+    // Inline Rename
     const [renamingId, setRenamingId] = useState(null);
     const [renameValue, setRenameValue] = useState("");
-    const canManageFolders = membership?.role === "maintainer";
 
-    // Load files from Supabase Storage
-    async function loadFiles() {
+    // Modals: New Folder, Move To, Edit Note, Conflict Resolution, File Preview
+    const [showNewFolderModal, setShowNewFolderModal] = useState(false);
+    const [newFolderName, setNewFolderName] = useState("");
+    const [moveModalItems, setMoveModalItems] = useState(null); // array of items
+    const [availableFolders, setAvailableFolders] = useState([]);
+    const [moveDest, setMoveDest] = useState("");
+    const [loadingFolders, setLoadingFolders] = useState(false);
+
+    const [noteModalItem, setNoteModalItem] = useState(null);
+    const [noteDraft, setNoteDraft] = useState("");
+
+    const [conflictPrompt, setConflictPrompt] = useState(null); // { fileName, folderPath, applyToAll }
+    const [applyConflictAll, setApplyConflictAll] = useState(false);
+
+    const [preview, setPreview] = useState(null);
+    const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewLoadingName, setPreviewLoadingName] = useState("");
+
+    // Auto-rendered README.md card
+    const [readmeData, setReadmeData] = useState(null); // { name, html }
+    const [readmeCollapsed, setReadmeCollapsed] = useState(false);
+
+    const isMaintainer = membership?.role === "maintainer";
+    const canUploadHere = isMaintainer || Boolean(currentFolder);
+
+    function flashNotice(text) {
+        setNotice(text);
+        window.setTimeout(() => {
+            setNotice((curr) => (curr === text ? null : curr));
+        }, 4200);
+    }
+
+    // Reset state when switching projects
+    useEffect(() => {
+        setCurrentFolder("");
+        setSelectedIds(new Set());
+        setSearchQuery("");
+        setSearchScope("folder");
+        setGlobalResults([]);
+        setCategoryFilter("all");
+        setPreview(null);
+        setReadmeData(null);
+        setError(null);
+        setNotice(null);
+    }, [projectId]);
+
+    async function loadFiles(targetFolder = currentFolder) {
         if (!projectId) return;
         setLoading(true);
         setError(null);
-        const { data, error: fetchError } = await listProjectFiles(projectId, currentFolder);
-        if (fetchError) {
-            console.error("Failed to load project files:", fetchError);
-            setError(fetchError.message || "Failed to load files.");
+        setSelectedIds(new Set());
+        setConfirmDeleteId(null);
+        setConfirmBulkDelete(false);
+
+        const [filesRes, metaRes] = await Promise.all([
+            listProjectFiles(projectId, targetFolder),
+            getAllProjectFileMetadata(projectId),
+        ]);
+
+        if (filesRes.error) {
+            console.error("Failed to load project files:", filesRes.error);
+            setError(filesRes.error.message || "Failed to load files.");
             setFiles([]);
         } else {
-            setFiles(data || []);
+            setFiles(filesRes.data || []);
         }
+
+        if (metaRes.unsupported) {
+            setMetaSupported(false);
+            setMetaMap(new Map());
+        } else if (!metaRes.error) {
+            setMetaSupported(true);
+            setMetaMap(metaRes.data || new Map());
+        }
+
         setLoading(false);
     }
 
     useEffect(() => {
-        loadFiles();
+        loadFiles(currentFolder);
     }, [projectId, currentFolder]);
 
-    // Close three-dot menu when clicking outside anywhere
+    // Auto-load README.md whenever the open folder contains one
+    useEffect(() => {
+        let active = true;
+        const readmeItem = files.find(
+            (item) => item.type !== "folder" && /^readme\.md$/i.test(item.name)
+        );
+        if (!readmeItem) {
+            setReadmeData(null);
+            return undefined;
+        }
+
+        readProjectTextFile(projectId, currentFolder, readmeItem.name).then(({ data, error: err }) => {
+            if (!active) return;
+            if (!err && typeof data === "string") {
+                setReadmeData({
+                    name: readmeItem.name,
+                    html: renderSafeMarkdown(data),
+                });
+            } else {
+                setReadmeData(null);
+            }
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [projectId, currentFolder, files]);
+
+    // Debounced whole-project search when searchScope === "project"
+    useEffect(() => {
+        if (searchScope !== "project" || !searchQuery.trim()) {
+            setGlobalResults([]);
+            setGlobalSearching(false);
+            return undefined;
+        }
+
+        let active = true;
+        const timer = window.setTimeout(async () => {
+            setGlobalSearching(true);
+            const { data, error: searchErr } = await searchProjectFilesRecursive(projectId, searchQuery);
+            if (!active) return;
+            if (searchErr) {
+                setError(searchErr.message || "Could not search project files.");
+                setGlobalResults([]);
+            } else {
+                setGlobalResults(data || []);
+            }
+            setGlobalSearching(false);
+        }, 280);
+
+        return () => {
+            active = false;
+            window.clearTimeout(timer);
+        };
+    }, [projectId, searchQuery, searchScope]);
+
+    // Close three-dot dropdown on outside click
     useEffect(() => {
         function handleGlobalClick() {
             setActiveMenuId(null);
@@ -67,47 +309,173 @@ export default function FilesTab({ projectId, userId, membership }) {
         return () => document.removeEventListener("click", handleGlobalClick);
     }, []);
 
-    // Handle Upload - Prompt for permission first
-    function handleUploadClick() {
-        setShowUploadPermissionModal(true);
+    function askConflictDecision(fileName, folderPath) {
+        return new Promise((resolve) => {
+            setApplyConflictAll(false);
+            setConflictPrompt({ fileName, folderPath });
+            conflictResolverRef.current = resolve;
+        });
     }
 
-    function handleConfirmUploadPermission() {
-        setShowUploadPermissionModal(false);
-        if (fileInputRef.current) {
-            fileInputRef.current.click();
+    function resolveConflictDecision(action) {
+        const resolver = conflictResolverRef.current;
+        const applyAll = applyConflictAll;
+        conflictResolverRef.current = null;
+        setConflictPrompt(null);
+        setApplyConflictAll(false);
+        resolver?.({ action, applyAll });
+    }
+
+    async function processUploadQueue(entries) {
+        if (!canUploadHere) {
+            setError("Open a project folder first to upload files, or ask a maintainer.");
+            return;
         }
-    }
 
-    async function handleFileSelected(event) {
-        const uploadedFiles = Array.from(event.target.files || []);
-        if (uploadedFiles.length === 0) return;
+        const accepted = [];
+        let skippedJunk = 0;
+
+        for (const entry of entries) {
+            const rel = String(entry.relativePath || entry.file?.name || "").replace(/\\/g, "/");
+            if (!entry.file || shouldSkipUploadedPath(rel)) {
+                skippedJunk += 1;
+                continue;
+            }
+            accepted.push({ file: entry.file, relativePath: rel });
+        }
+
+        if (accepted.length === 0) {
+            setError(
+                skippedJunk > 0
+                    ? `All ${skippedJunk} selected items were skipped (ignored build/dependency files like node_modules or .git).`
+                    : "No valid files selected."
+            );
+            return;
+        }
 
         setUploading(true);
         setError(null);
 
-        const total = uploadedFiles.length;
-        for (let i = 0; i < total; i++) {
-            const file = uploadedFiles[i];
-            setUploadProgress({ current: i + 1, total, fileName: file.name });
-            const { error: uploadError } = await uploadProjectFile(projectId, currentFolder, file);
-            if (uploadError) {
-                console.error("Upload error:", uploadError);
-                setError(uploadError.message || `Failed to upload ${file.name}`);
+        let uploadedCount = 0;
+        let skippedConflicts = 0;
+        let rememberedDecision = null; // "replace" | "keep" | "skip"
+        const folderNamesCache = new Map();
+        const noteToSave = uploadNote.trim();
+
+        async function getExistingNamesIn(folderPath) {
+            if (folderNamesCache.has(folderPath)) return folderNamesCache.get(folderPath);
+            const { data } = await listProjectFiles(projectId, folderPath);
+            const set = new Set((data || []).map((item) => item.name.toLowerCase()));
+            folderNamesCache.set(folderPath, set);
+            return set;
+        }
+
+        for (let i = 0; i < accepted.length; i += 1) {
+            const { file, relativePath } = accepted[i];
+            const parts = relativePath.split("/").filter(Boolean);
+            const fileName = parts.pop() || file.name;
+            const nestedSubfolder = parts.join("/");
+            const targetFolder = joinPath(currentFolder, nestedSubfolder);
+
+            setUploadProgress({
+                current: i + 1,
+                total: accepted.length,
+                fileName: nestedSubfolder ? `${nestedSubfolder}/${fileName}` : fileName,
+            });
+
+            let finalName = fileName;
+            let uploadRes = await uploadProjectFile(projectId, targetFolder, file, {
+                overwrite: false,
+                fileNameOverride: finalName,
+            });
+
+            if (uploadRes.error?.alreadyExists) {
+                let decision = rememberedDecision;
+                if (!decision) {
+                    const choice = await askConflictDecision(fileName, targetFolder);
+                    decision = choice.action;
+                    if (choice.applyAll) rememberedDecision = decision;
+                }
+
+                if (decision === "skip") {
+                    skippedConflicts += 1;
+                    continue;
+                }
+
+                if (decision === "replace" && isMaintainer) {
+                    uploadRes = await uploadProjectFile(projectId, targetFolder, file, {
+                        overwrite: true,
+                        fileNameOverride: finalName,
+                    });
+                } else {
+                    const existingNames = await getExistingNamesIn(targetFolder);
+                    finalName = makeUniqueFileName(fileName, existingNames);
+                    existingNames.add(finalName.toLowerCase());
+                    uploadRes = await uploadProjectFile(projectId, targetFolder, file, {
+                        overwrite: false,
+                        fileNameOverride: finalName,
+                    });
+                }
+            }
+
+            if (uploadRes.error) {
+                console.error("Upload error:", uploadRes.error);
+                setError(uploadRes.error.message || `Failed to upload ${fileName}`);
                 break;
+            }
+
+            uploadedCount += 1;
+            const cacheSet = folderNamesCache.get(targetFolder);
+            if (cacheSet) cacheSet.add(finalName.toLowerCase());
+
+            if (metaSupported && userId) {
+                const relFilePath = joinPath(targetFolder, finalName);
+                await upsertFileMetadata(projectId, relFilePath, userId, noteToSave);
             }
         }
 
         setUploading(false);
         setUploadProgress(null);
-        event.target.value = "";
-        await loadFiles();
+        if (uploadedCount > 0) {
+            setUploadNote("");
+            const parts = [`Uploaded ${uploadedCount} ${uploadedCount === 1 ? "file" : "files"}`];
+            if (skippedJunk > 0) parts.push(`skipped ${skippedJunk} ignored junk files`);
+            if (skippedConflicts > 0) parts.push(`skipped ${skippedConflicts} duplicates`);
+            flashNotice(`${parts.join(" · ")}.`);
+        } else if (skippedJunk > 0 || skippedConflicts > 0) {
+            flashNotice(
+                `No files uploaded (${skippedJunk} ignored, ${skippedConflicts} skipped duplicates).`
+            );
+        }
+
+        await loadFiles(currentFolder);
     }
 
-    // Handle New Folder
-    async function handleCreateFolder(e) {
-        e.preventDefault();
-        if (!canManageFolders) {
+    async function handleFileInputChange(event) {
+        const picked = Array.from(event.target.files || []).map((file) => ({
+            file,
+            relativePath: file.webkitRelativePath || file.name,
+        }));
+        event.target.value = "";
+        if (picked.length > 0) {
+            await processUploadQueue(picked);
+        }
+    }
+
+    async function handleDrop(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsDragging(false);
+        if (uploading || actionLoading) return;
+        const dropped = await collectDroppedFiles(event.dataTransfer);
+        if (dropped.length > 0) {
+            await processUploadQueue(dropped);
+        }
+    }
+
+    async function handleCreateFolder(event) {
+        event.preventDefault();
+        if (!isMaintainer) {
             setError("Only project maintainers can create folders.");
             return;
         }
@@ -127,12 +495,12 @@ export default function FilesTab({ projectId, userId, membership }) {
 
         setNewFolderName("");
         setShowNewFolderModal(false);
-        await loadFiles();
+        flashNotice(`Created folder "${trimmed}".`);
+        await loadFiles(currentFolder);
     }
 
-    // Handle Rename
     async function handleSaveRename(item) {
-        if (!canManageFolders) {
+        if (!isMaintainer) {
             setError("Only project maintainers can rename items.");
             setRenamingId(null);
             return;
@@ -144,6 +512,7 @@ export default function FilesTab({ projectId, userId, membership }) {
         }
 
         setActionLoading(true);
+        setError(null);
         const { error: renameError } = await renameProjectItem(
             projectId,
             currentFolder,
@@ -155,535 +524,937 @@ export default function FilesTab({ projectId, userId, membership }) {
 
         if (renameError) {
             console.error("Rename error:", renameError);
-            alert("Could not rename: " + (renameError.message || renameError));
+            setError(renameError.message || "Could not rename item.");
             return;
         }
 
         setRenamingId(null);
         setRenameValue("");
-        await loadFiles();
+        flashNotice(`Renamed "${item.name}" to "${trimmed}".`);
+        await loadFiles(currentFolder);
     }
 
-    // Handle Delete
-    async function handleDeleteItem(item) {
-        if (!canManageFolders) {
+    async function handleConfirmDelete(item, itemFolder = currentFolder) {
+        if (!isMaintainer) {
             setError("Only project maintainers can delete items.");
             return;
         }
-        const confirmMsg =
-            item.type === "folder"
-                ? `Delete folder "${item.name}" and all its contents?`
-                : `Delete file "${item.name}"?`;
-
-        if (!window.confirm(confirmMsg)) return;
-
         setActionLoading(true);
-        const { error: deleteError } = await deleteProjectItem(projectId, currentFolder, item);
+        setError(null);
+        const { error: deleteError } = await deleteProjectItem(projectId, itemFolder, item);
         setActionLoading(false);
+        setConfirmDeleteId(null);
+        setActiveMenuId(null);
 
         if (deleteError) {
             console.error("Delete error:", deleteError);
-            alert("Could not delete: " + (deleteError.message || deleteError));
+            setError(deleteError.message || "Could not delete item.");
             return;
         }
 
-        setActiveMenuId(null);
-        await loadFiles();
+        flashNotice(`Deleted "${item.name}".`);
+        await loadFiles(currentFolder);
     }
 
-    // Handle Download
-    async function handleDownload(fileName) {
+    async function handleBulkDelete() {
+        if (!isMaintainer) return;
+        const targets = files.filter((item) => selectedIds.has(item.id));
+        if (targets.length === 0) return;
+
+        setActionLoading(true);
+        setError(null);
+        let removed = 0;
+        for (const item of targets) {
+            const { error: delErr } = await deleteProjectItem(projectId, currentFolder, item);
+            if (delErr) {
+                setError(delErr.message || `Failed to delete ${item.name}`);
+                break;
+            }
+            removed += 1;
+        }
+        setActionLoading(false);
+        setConfirmBulkDelete(false);
+        if (removed > 0) {
+            flashNotice(`Deleted ${removed} ${removed === 1 ? "item" : "items"}.`);
+        }
+        await loadFiles(currentFolder);
+    }
+
+    async function openMoveModal(items) {
+        if (!isMaintainer) return;
+        setActiveMenuId(null);
+        setMoveModalItems(items);
+        setMoveDest(currentFolder ? "" : "");
+        setLoadingFolders(true);
+        const { data, error: listErr } = await listAllProjectFolders(projectId);
+        setLoadingFolders(false);
+        if (listErr) {
+            setError(listErr.message || "Could not load folders.");
+            setMoveModalItems(null);
+            return;
+        }
+        setAvailableFolders(data || []);
+    }
+
+    async function handleConfirmMove(event) {
+        event.preventDefault();
+        if (!isMaintainer || !moveModalItems?.length) return;
+
+        setActionLoading(true);
+        setError(null);
+        let movedCount = 0;
+        for (const item of moveModalItems) {
+            const { error: moveErr } = await moveProjectItem(projectId, currentFolder, item, moveDest);
+            if (moveErr) {
+                setError(moveErr.message || `Could not move ${item.name}.`);
+                break;
+            }
+            movedCount += 1;
+        }
+        setActionLoading(false);
+        setMoveModalItems(null);
+        if (movedCount > 0) {
+            flashNotice(
+                `Moved ${movedCount} ${movedCount === 1 ? "item" : "items"} to ${moveDest ? `/${moveDest}` : "Project Root"}.`
+            );
+            await loadFiles(currentFolder);
+        }
+    }
+
+    async function handleSaveNote(event) {
+        event.preventDefault();
+        if (!noteModalItem || !userId) return;
+        setActionLoading(true);
+        setError(null);
+        const { error: noteErr } = await upsertFileMetadata(
+            projectId,
+            noteModalItem.relativePath,
+            userId,
+            noteDraft,
+            { preserveUploader: true }
+        );
+        setActionLoading(false);
+        if (noteErr) {
+            setError(noteErr.message || "Could not save file note.");
+            return;
+        }
+        setNoteModalItem(null);
+        setNoteDraft("");
+        flashNotice("File note saved.");
+        await loadFiles(currentFolder);
+    }
+
+    async function handleDownload(fileName, folderPath = currentFolder) {
         setActiveMenuId(null);
         setError(null);
-        const { error: downloadError } = await downloadProjectFile(projectId, currentFolder, fileName);
+        const { error: downloadError } = await downloadProjectFile(projectId, folderPath, fileName);
         if (downloadError) {
             console.error("Download error:", downloadError);
             setError(downloadError.message || "Failed to download file.");
         }
     }
 
-    async function handleOpenFile(item) {
+    async function handleDownloadFolderZip(folderPath = currentFolder, label = null) {
         setActiveMenuId(null);
-        if (/\.docx$/i.test(item.name)) {
-            setTextPreviewLoading(true);
-            setError(null);
-            const { data, error: readError } = await readProjectDocxFile(
-                projectId,
-                currentFolder,
-                item.name
-            );
+        setError(null);
+        const zipLabel = label || (folderPath ? folderPath.split("/").pop() : `project-${projectId}`);
+        setZipProgress({ current: 0, total: 0, fileName: "Scanning folder..." });
+        const { error: zipErr, fileCount } = await downloadFolderAsZip(
+            projectId,
+            folderPath,
+            `${zipLabel}.zip`,
+            (progress) => setZipProgress(progress)
+        );
+        setZipProgress(null);
+        if (zipErr) {
+            setError(zipErr.message || "Could not generate ZIP archive.");
+            return;
+        }
+        flashNotice(`Downloaded ${zipLabel}.zip (${fileCount} ${fileCount === 1 ? "file" : "files"}).`);
+    }
+
+    async function handleDownloadSelectedZip() {
+        const targets = files.filter((item) => selectedIds.has(item.id));
+        if (targets.length === 0) return;
+        setError(null);
+        setZipProgress({ current: 0, total: 0, fileName: "Bundling selected files..." });
+        const { error: zipErr, fileCount } = await downloadSelectedAsZip(
+            projectId,
+            currentFolder,
+            targets,
+            `project-${projectId}-selection.zip`,
+            (progress) => setZipProgress(progress)
+        );
+        setZipProgress(null);
+        if (zipErr) {
+            setError(zipErr.message || "Could not bundle selected files.");
+            return;
+        }
+        flashNotice(`Downloaded ZIP (${fileCount} ${fileCount === 1 ? "file" : "files"}).`);
+    }
+
+    async function handleOpenFile(item, folderPath = currentFolder) {
+        setActiveMenuId(null);
+        setError(null);
+
+        const kind = getPreviewKind(item.name);
+        if (!kind) {
+            await handleDownload(item.name, folderPath);
+            return;
+        }
+
+        if (kind === "docx") {
+            setPreviewLoading(true);
+            setPreviewLoadingName(item.name);
+            const { data, error: readError } = await readProjectDocxFile(projectId, folderPath, item.name);
             if (readError) {
-                setTextPreviewLoading(false);
-                console.error("Could not read Word document:", readError);
+                setPreviewLoading(false);
                 setError(readError.message || "Could not read this Word document.");
                 return;
             }
-
             try {
                 const result = await mammoth.convertToHtml({ arrayBuffer: data });
-                setDocxPreview({
+                setPreview({
+                    kind: "docx",
                     name: item.name,
-                    html: DOMPurify.sanitize(result.value, {
-                        FORBID_TAGS: [
-                            "style",
-                            "form",
-                            "iframe",
-                            "object",
-                            "embed",
-                            "svg",
-                            "math",
-                            "script",
-                            "link",
-                            "meta",
-                            "base",
-                        ],
-                        FORBID_ATTR: ["style", "srcdoc", "formaction"],
-                    }),
+                    size: item.size || 0,
+                    folderPath,
+                    html: sanitizeHtml(result.value),
                 });
             } catch (conversionError) {
                 console.error("Could not preview Word document:", conversionError);
                 setError("This Word document could not be previewed. You can still download it.");
             } finally {
-                setTextPreviewLoading(false);
+                setPreviewLoading(false);
             }
             return;
         }
 
-        if (/\.(txt|csv|json|md|log|xml|html|css|js|jsx|ts|tsx)$/i.test(item.name)) {
-            setTextPreviewLoading(true);
-            setError(null);
-            const { data, error: readError } = await readProjectTextFile(
-                projectId,
-                currentFolder,
-                item.name
-            );
-            setTextPreviewLoading(false);
+        if (kind === "text") {
+            setPreviewLoading(true);
+            setPreviewLoadingName(item.name);
+            const { data, error: readError } = await readProjectTextFile(projectId, folderPath, item.name);
+            setPreviewLoading(false);
             if (readError) {
-                console.error("Could not read text file:", readError);
                 setError(readError.message || "Could not read this text file.");
                 return;
             }
-            setTextPreview({ name: item.name, content: data });
+            setPreview({
+                kind: "text",
+                name: item.name,
+                size: item.size || 0,
+                folderPath,
+                content: data,
+            });
             return;
         }
 
-        if (!canPreviewFile(item.name) || /\.(svg|html?|xhtml|xml|m?js)$/i.test(item.name)) {
-            setError("This file type cannot be previewed in the browser. Please download it instead.");
+        // Inline Image, PDF, or Audio/Video via signed URL (safe raster/media only)
+        setPreviewLoading(true);
+        setPreviewLoadingName(item.name);
+        const { data: signedUrl, error: urlErr } = await getProjectFilePreviewUrl(
+            projectId,
+            folderPath,
+            item.name
+        );
+        setPreviewLoading(false);
+        if (urlErr || !signedUrl) {
+            setError(urlErr?.message || "Could not preview this file.");
             return;
         }
 
-        const { error: openError } = await openProjectFile(projectId, currentFolder, item.name);
-        if (openError) {
-            console.error("Could not open file:", openError);
-            setError(openError.message || "Could not open this file.");
-        }
+        setPreview({
+            kind,
+            name: item.name,
+            size: item.size || 0,
+            folderPath,
+            url: signedUrl,
+        });
     }
 
-    function canPreviewFile(fileName) {
-        return /\.(docx|pdf|png|jpe?g|gif|webp|txt|csv|mp4|webm|mp3|wav)$/i.test(fileName);
+    function toggleSelect(id) {
+        setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
     }
 
-    // Navigate up folder hierarchy
-    function handleNavigateBack() {
-        if (!currentFolder) return;
-        setSearchQuery("");
+    const breadcrumbSegments = useMemo(() => {
+        if (!currentFolder) return [];
         const parts = currentFolder.split("/").filter(Boolean);
-        parts.pop();
-        setCurrentFolder(parts.join("/"));
-    }
+        return parts.map((label, idx) => ({
+            label,
+            path: parts.slice(0, idx + 1).join("/"),
+        }));
+    }, [currentFolder]);
 
-    const filteredFiles = files.filter((item) =>
-        item.name.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const visibleItems = useMemo(() => {
+        if (searchScope === "project" && searchQuery.trim()) {
+            return globalResults.filter((item) =>
+                categoryFilter === "all" ? true : item.category === categoryFilter
+            );
+        }
+
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = files.filter((item) => {
+            if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
+            if (!q) return true;
+            const meta = metaMap.get(item.relativePath);
+            return (
+                item.name.toLowerCase().includes(q) ||
+                (meta?.note || "").toLowerCase().includes(q) ||
+                (meta?.uploaderName || "").toLowerCase().includes(q)
+            );
+        });
+
+        return [...filtered].sort((a, b) => {
+            if (a.type === "folder" && b.type !== "folder") return -1;
+            if (a.type !== "folder" && b.type === "folder") return 1;
+            if (sortBy === "size") return (b.size || 0) - (a.size || 0);
+            if (sortBy === "newest") {
+                const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+                const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+                return tb - ta;
+            }
+            return a.name.localeCompare(b.name);
+        });
+    }, [files, globalResults, searchScope, searchQuery, categoryFilter, sortBy, metaMap]);
+
+    const folderStats = useMemo(() => {
+        let totalBytes = 0;
+        let folderCount = 0;
+        let fileCount = 0;
+        for (const item of files) {
+            if (item.type === "folder") folderCount += 1;
+            else {
+                fileCount += 1;
+                totalBytes += item.size || 0;
+            }
+        }
+        return { totalBytes, folderCount, fileCount };
+    }, [files]);
+
+    const isGlobalSearchActive = searchScope === "project" && searchQuery.trim().length > 0;
+    const allVisibleSelected =
+        !isGlobalSearchActive &&
+        visibleItems.length > 0 &&
+        visibleItems.every((item) => selectedIds.has(item.id));
 
     return (
-        <div style={styles.card}>
+        <div
+            style={{
+                ...styles.card,
+                ...(isDragging ? styles.cardDragging : {}),
+            }}
+            onDragOver={(event) => {
+                if (!canUploadHere) return;
+                event.preventDefault();
+                if (!isDragging) setIsDragging(true);
+            }}
+            onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                    setIsDragging(false);
+                }
+            }}
+            onDrop={handleDrop}
+        >
             <style>{`
                 @keyframes filesSpin {
                     0% { transform: rotate(0deg); }
                     100% { transform: rotate(360deg); }
                 }
+                .files-btn-secondary:hover:not(:disabled) {
+                    background-color: ${colors.bgHover} !important;
+                    border-color: ${colors.borderStrong} !important;
+                }
+                .files-btn-primary:hover:not(:disabled) {
+                    background-color: ${colors.primaryHover} !important;
+                }
+                .files-row:hover {
+                    background-color: ${colors.bgSubtle} !important;
+                }
+                .files-crumb:hover {
+                    background-color: ${colors.bgHover} !important;
+                    color: ${colors.textPrimary} !important;
+                }
+                .files-menu-item:hover {
+                    background-color: ${colors.bgHover} !important;
+                }
+                .files-readme-prose h1 { font-size: 18px; margin: 0 0 10px; color: ${colors.textPrimary}; border-bottom: 1px solid ${colors.borderSubtle}; padding-bottom: 6px; }
+                .files-readme-prose h2 { font-size: 15.5px; margin: 14px 0 6px; color: ${colors.textPrimary}; }
+                .files-readme-prose h3, .files-readme-prose h4 { font-size: 14px; margin: 12px 0 5px; color: ${colors.textPrimary}; }
+                .files-readme-prose p { margin: 0 0 9px; font-size: 13.5px; line-height: 1.6; color: ${colors.textSecondary}; }
+                .files-readme-prose ul, .files-readme-prose ol { margin: 0 0 10px; padding-left: 20px; font-size: 13.5px; line-height: 1.55; color: ${colors.textSecondary}; }
+                .files-readme-prose code { font-family: ${fonts.mono}; font-size: 12px; background: ${colors.bgSubtle}; border: 1px solid ${colors.borderSubtle}; border-radius: 5px; padding: 1px 5px; color: ${colors.textPrimary}; }
+                .files-readme-prose pre { background: ${colors.bgSubtle}; border: 1px solid ${colors.border}; border-radius: 9px; padding: 10px 12px; overflow-x: auto; margin: 0 0 10px; }
+                .files-readme-prose pre code { background: none; border: 0; padding: 0; }
+                .files-readme-prose a { color: ${colors.textPrimary}; text-decoration: underline; }
             `}</style>
-            {/* Top Toolbar / Folder Path & Search */}
-            <div style={styles.header}>
-                <div style={styles.breadcrumb}>
-                    {currentFolder ? (
+
+            {/* Drag Overlay Cue */}
+            {isDragging && canUploadHere && (
+                <div style={styles.dropOverlay}>
+                    <div style={styles.dropBadge}>
+                        <strong>Drop files or code folders here</strong>
+                        <span>
+                            Uploading into {currentFolder ? `/${currentFolder}` : "Project Root"} · Automatically skips node_modules &amp; .git
+                        </span>
+                    </div>
+                </div>
+            )}
+
+            {/* Top Header: Breadcrumbs + Primary Actions */}
+            <div style={styles.topRow}>
+                <nav style={styles.breadcrumbs} aria-label="Folder breadcrumbs">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setCurrentFolder("");
+                            setSearchScope("folder");
+                        }}
+                        className="files-crumb"
+                        style={{
+                            ...styles.crumbBtn,
+                            fontWeight: currentFolder ? 500 : 700,
+                            color: currentFolder ? colors.textMuted : colors.textPrimary,
+                        }}
+                    >
+                        Root
+                    </button>
+                    {breadcrumbSegments.map((seg, idx) => {
+                        const isLast = idx === breadcrumbSegments.length - 1;
+                        return (
+                            <span key={seg.path} style={styles.crumbGroup}>
+                                <span style={styles.crumbSep} aria-hidden="true">/</span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setCurrentFolder(seg.path);
+                                        setSearchScope("folder");
+                                    }}
+                                    className="files-crumb"
+                                    style={{
+                                        ...styles.crumbBtn,
+                                        fontWeight: isLast ? 700 : 500,
+                                        color: isLast ? colors.textPrimary : colors.textMuted,
+                                    }}
+                                >
+                                    {seg.label}
+                                </button>
+                            </span>
+                        );
+                    })}
+                </nav>
+
+                <div style={styles.toolbarActions}>
+                    {canUploadHere && (
                         <>
                             <button
                                 type="button"
-                                onClick={handleNavigateBack}
-                                style={styles.backBtn}
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={uploading || actionLoading}
+                                className="files-btn-primary"
+                                style={styles.primaryBtn}
                             >
-                                ← Back
+                                ↑ Upload Files
                             </button>
-                            <span style={styles.pathText}>
-                                {currentFolder}
-                            </span>
+                            <button
+                                type="button"
+                                onClick={() => folderInputRef.current?.click()}
+                                disabled={uploading || actionLoading}
+                                className="files-btn-secondary"
+                                style={styles.secondaryBtn}
+                                title="Upload an entire folder (skips node_modules & .git)"
+                            >
+                                Upload Folder
+                            </button>
                         </>
-                    ) : null}
-                </div>
+                    )}
 
-                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    {currentFolder && (
+                    {isMaintainer && (
                         <button
                             type="button"
-                            onClick={handleUploadClick}
+                            onClick={() => setShowNewFolderModal(true)}
                             disabled={uploading || actionLoading}
-                            style={styles.iconBtn}
-                            title={uploading ? "Uploading..." : "Upload file"}
+                            className="files-btn-secondary"
+                            style={styles.secondaryBtn}
                         >
-                            {uploading ? (
-                                <div style={styles.miniSpinner} />
-                            ) : (
-                                <svg
-                                    width="20"
-                                    height="20"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2.2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                >
-                                    <line x1="12" y1="5" x2="12" y2="19" />
-                                    <line x1="5" y1="12" x2="19" y2="12" />
-                                </svg>
-                            )}
+                            + New Folder
                         </button>
                     )}
 
                     <button
                         type="button"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            setShowSearch(!showSearch);
-                        }}
-                        style={styles.iconBtn}
-                        title="Search files"
+                        onClick={() => handleDownloadFolderZip(currentFolder)}
+                        disabled={Boolean(zipProgress) || loading || files.length === 0}
+                        className="files-btn-secondary"
+                        style={styles.secondaryBtn}
+                        title="Download this folder as a .zip archive"
                     >
-                        <svg
-                            width="18"
-                            height="18"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                        >
-                            <circle cx="11" cy="11" r="8" />
-                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                        </svg>
+                        {zipProgress ? "Zipping..." : "↓ ZIP"}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => loadFiles(currentFolder)}
+                        disabled={loading}
+                        className="files-btn-secondary"
+                        style={styles.iconBtn}
+                        title="Refresh files"
+                        aria-label="Refresh files"
+                    >
+                        ↻
                     </button>
                 </div>
             </div>
 
-            {error && (
-                <div style={styles.errorBanner}>
-                    <span>{error}</span>
-                </div>
-            )}
+            {/* Optional Upload Note Bar + Stats */}
+            <div style={styles.subBar}>
+                <span style={styles.statsText}>
+                    {loading
+                        ? "Syncing files..."
+                        : `${folderStats.folderCount} ${folderStats.folderCount === 1 ? "folder" : "folders"} · ${folderStats.fileCount} ${folderStats.fileCount === 1 ? "file" : "files"} (${formatFileSize(folderStats.totalBytes)})`}
+                </span>
+                {canUploadHere && metaSupported && (
+                    <input
+                        type="text"
+                        value={uploadNote}
+                        onChange={(e) => setUploadNote(e.target.value)}
+                        maxLength={200}
+                        placeholder="Optional note for next upload (e.g. Lab 3 fix)..."
+                        style={styles.uploadNoteInput}
+                    />
+                )}
+            </div>
 
-            {/* Optional search input */}
-            {showSearch && (
-                <div style={styles.searchContainer} onClick={(e) => e.stopPropagation()}>
+            {/* Search, Scope Toggle, Sort & Category Filter Bar */}
+            <div style={styles.controlsBar}>
+                <div style={styles.searchGroup}>
                     <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder={
-                            currentFolder
-                                ? `Search inside ${currentFolder}...`
-                                : "Search files or folders..."
+                            searchScope === "project"
+                                ? "Search across entire project..."
+                                : currentFolder
+                                  ? `Filter inside /${currentFolder}...`
+                                  : "Filter files or folders..."
                         }
                         style={styles.searchInput}
-                        autoFocus
+                        aria-label="Search files"
                     />
-                </div>
-            )}
-
-            {/* Minimalist Action Buttons with Sharp Corners (Only shown at root level) */}
-            {!currentFolder && canManageFolders && (
-                <div style={styles.buttonGroup}>
-                    <button
-                        type="button"
-                        onClick={handleUploadClick}
-                        disabled={uploading || actionLoading}
-                        style={styles.actionBtn}
-                    >
-                        {uploading ? (
-                            <div style={styles.btnSpinner} />
-                        ) : (
-                            <svg
-                                width="20"
-                                height="20"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                style={styles.btnIcon}
-                            >
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                <polyline points="17 8 12 3 7 8" />
-                                <line x1="12" y1="3" x2="12" y2="15" />
-                            </svg>
-                        )}
-                        <span style={styles.btnLabel}>
-                            {uploading
-                                ? uploadProgress?.total > 1
-                                    ? `Uploading ${uploadProgress.current}/${uploadProgress.total}...`
-                                    : "Uploading..."
-                                : "Upload files"}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setShowNewFolderModal(true)}
-                        disabled={uploading || actionLoading}
-                        style={styles.actionBtn}
-                    >
-                        <svg
-                            width="20"
-                            height="20"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            style={styles.btnIcon}
+                    <div style={styles.scopeToggle}>
+                        <button
+                            type="button"
+                            onClick={() => setSearchScope("folder")}
+                            style={{
+                                ...styles.scopeBtn,
+                                ...(searchScope === "folder" ? styles.scopeBtnActive : {}),
+                            }}
                         >
-                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                            <line x1="12" y1="11" x2="12" y2="17" />
-                            <line x1="9" y1="14" x2="15" y2="14" />
-                        </svg>
-                        <span style={styles.btnLabel}>New folder</span>
+                            Folder
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setSearchScope("project")}
+                            style={{
+                                ...styles.scopeBtn,
+                                ...(searchScope === "project" ? styles.scopeBtnActive : {}),
+                            }}
+                        >
+                            All
+                        </button>
+                    </div>
+                </div>
+
+                {!isGlobalSearchActive && (
+                    <select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value)}
+                        aria-label="Sort files"
+                        style={styles.sortSelect}
+                    >
+                        {SORT_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                                Sort: {opt.label}
+                            </option>
+                        ))}
+                    </select>
+                )}
+            </div>
+
+            {/* Category Chips */}
+            <div style={styles.chipsRow}>
+                {CATEGORY_FILTERS.map((chip) => {
+                    const active = categoryFilter === chip.id;
+                    return (
+                        <button
+                            key={chip.id}
+                            type="button"
+                            onClick={() => setCategoryFilter(chip.id)}
+                            style={{
+                                ...styles.chip,
+                                ...(active ? styles.chipActive : {}),
+                            }}
+                        >
+                            {chip.label}
+                        </button>
+                    );
+                })}
+            </div>
+
+            {/* Status / Error / Progress Banners */}
+            {error && (
+                <div role="alert" style={styles.errorBanner}>
+                    <span>{error}</span>
+                    <button
+                        type="button"
+                        onClick={() => setError(null)}
+                        style={styles.dismissBtn}
+                        aria-label="Dismiss error"
+                    >
+                        ×
                     </button>
                 </div>
             )}
 
-            {/* Hidden file input */}
+            {notice && (
+                <div role="status" style={styles.successBanner}>
+                    <span>{notice}</span>
+                </div>
+            )}
+
+            {uploading && (
+                <div style={styles.progressBanner}>
+                    <div style={styles.miniSpinner} />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                        <strong style={styles.progressTitle}>
+                            Uploading {uploadProgress?.current || 1} of {uploadProgress?.total || 1}...
+                        </strong>
+                        {uploadProgress?.fileName && (
+                            <div style={styles.progressSub}>{uploadProgress.fileName}</div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {zipProgress && (
+                <div style={styles.progressBanner}>
+                    <div style={styles.miniSpinner} />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                        <strong style={styles.progressTitle}>
+                            {zipProgress.total > 0
+                                ? `Bundling ZIP (${zipProgress.current}/${zipProgress.total})...`
+                                : "Preparing ZIP archive..."}
+                        </strong>
+                        {zipProgress.fileName && (
+                            <div style={styles.progressSub}>{zipProgress.fileName}</div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Multi-select Bulk Actions Bar */}
+            {selectedIds.size > 0 && !isGlobalSearchActive && (
+                <div style={styles.bulkBar}>
+                    <span style={styles.bulkCount}>
+                        {selectedIds.size} selected
+                    </span>
+                    <div style={styles.bulkActions}>
+                        <button
+                            type="button"
+                            onClick={handleDownloadSelectedZip}
+                            disabled={Boolean(zipProgress)}
+                            className="files-btn-secondary"
+                            style={styles.bulkBtn}
+                        >
+                            ↓ Download ZIP
+                        </button>
+                        {isMaintainer && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    openMoveModal(files.filter((item) => selectedIds.has(item.id)))
+                                }
+                                disabled={actionLoading}
+                                className="files-btn-secondary"
+                                style={styles.bulkBtn}
+                            >
+                                Move to…
+                            </button>
+                        )}
+                        {isMaintainer && !confirmBulkDelete && (
+                            <button
+                                type="button"
+                                onClick={() => setConfirmBulkDelete(true)}
+                                disabled={actionLoading}
+                                style={styles.bulkDangerBtn}
+                            >
+                                Delete
+                            </button>
+                        )}
+                        {isMaintainer && confirmBulkDelete && (
+                            <div style={styles.inlineConfirm}>
+                                <button
+                                    type="button"
+                                    onClick={handleBulkDelete}
+                                    disabled={actionLoading}
+                                    style={styles.confirmDangerBtn}
+                                >
+                                    Confirm Delete
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmBulkDelete(false)}
+                                    style={styles.bulkBtn}
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedIds(new Set());
+                                setConfirmBulkDelete(false);
+                            }}
+                            style={styles.clearSelBtn}
+                        >
+                            Clear
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Hidden Native Inputs (no artificial extra modal!) */}
             <input
                 ref={fileInputRef}
                 type="file"
                 multiple
-                onChange={handleFileSelected}
+                onChange={handleFileInputChange}
+                style={{ display: "none" }}
+            />
+            <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                webkitdirectory=""
+                directory=""
+                onChange={handleFileInputChange}
                 style={{ display: "none" }}
             />
 
-            {/* Permission Confirmation Modal before browsing local storage */}
-            {showUploadPermissionModal && (
-                <div style={styles.modalOverlay} onClick={() => setShowUploadPermissionModal(false)}>
-                    <div style={styles.modalContent} onClick={(e) => e.stopPropagation()}>
-                        <h4 style={styles.modalTitle}>Upload Permission</h4>
-                        <p style={styles.modalDesc}>
-                            Allow this app to access and select files from your computer to upload to{" "}
-                            <strong>{currentFolder ? `folder "${currentFolder}"` : "this project"}</strong>?
-                        </p>
-                        <div style={styles.modalActions}>
-                            <button
-                                type="button"
-                                onClick={() => setShowUploadPermissionModal(false)}
-                                style={styles.modalCancelBtn}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleConfirmUploadPermission}
-                                style={styles.modalCreateBtn}
-                            >
-                                Allow & Browse
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Modal for creating a new folder */}
-            {showNewFolderModal && (
-                <div style={styles.modalOverlay} onClick={() => setShowNewFolderModal(false)}>
-                    <div style={styles.modalContent} onClick={(e) => e.stopPropagation()}>
-                        <h4 style={styles.modalTitle}>New Folder</h4>
-                        <form onSubmit={handleCreateFolder}>
-                            <input
-                                autoFocus
-                                value={newFolderName}
-                                onChange={(e) => setNewFolderName(e.target.value)}
-                                placeholder="Folder name"
-                                style={styles.modalInput}
-                                disabled={actionLoading}
-                            />
-                            <div style={styles.modalActions}>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowNewFolderModal(false)}
-                                    style={styles.modalCancelBtn}
-                                    disabled={actionLoading}
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={!newFolderName.trim() || actionLoading}
-                                    style={styles.modalCreateBtn}
-                                >
-                                    {actionLoading ? "Creating..." : "Create"}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
-            {/* Live Upload Progress Indicator */}
-            {uploading && (
-                <div style={styles.uploadProgressCard}>
-                    <div style={styles.uploadSpinner} />
-                    <div style={styles.uploadProgressDetails}>
-                        <div style={styles.uploadProgressTitle}>
-                            Adding {uploadProgress?.total > 1 ? `(${uploadProgress.current}/${uploadProgress.total})` : "file"} to {currentFolder ? `"${currentFolder}"` : "project"}...
-                        </div>
-                        {uploadProgress?.fileName && (
-                            <div style={styles.uploadProgressFileName}>
-                                {uploadProgress.fileName}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            )}
-
             {/* Files List */}
-            <div style={styles.list}>
-                {loading ? (
+            <div style={styles.listCard}>
+                {!loading && !isGlobalSearchActive && visibleItems.length > 0 && (
+                    <div style={styles.listHeaderRow}>
+                        <label style={styles.selectAllLabel}>
+                            <input
+                                type="checkbox"
+                                checked={allVisibleSelected}
+                                onChange={() => {
+                                    if (allVisibleSelected) setSelectedIds(new Set());
+                                    else setSelectedIds(new Set(visibleItems.map((i) => i.id)));
+                                }}
+                                style={styles.checkbox}
+                            />
+                            <span>Name</span>
+                        </label>
+                        <span style={styles.listHeaderRight}>Size · Actions</span>
+                    </div>
+                )}
+
+                {loading || globalSearching ? (
                     <div style={styles.empty}>
-                        <p style={{ margin: 0, color: "#6b7280", fontSize: "14px" }}>
-                            Loading files from Supabase Storage...
+                        <p style={styles.emptyTitle}>
+                            {globalSearching ? "Searching across project folders..." : "Loading project files..."}
                         </p>
                     </div>
-                ) : filteredFiles.length === 0 ? (
+                ) : visibleItems.length === 0 ? (
                     <div style={styles.empty}>
-                        <p style={{ margin: 0, color: "#6b7280", fontSize: "14px" }}>
-                            {searchQuery
-                                ? "No matching files found."
+                        <p style={styles.emptyTitle}>
+                            {searchQuery || categoryFilter !== "all"
+                                ? "No matching files or folders."
                                 : currentFolder
-                                ? "This folder is empty. Upload files or create a subfolder above."
-                                : "No files or folders yet. Upload files or create a new folder above."}
+                                  ? "This folder is empty."
+                                  : "No files or folders yet."}
+                        </p>
+                        <p style={styles.emptySub}>
+                            {canUploadHere
+                                ? "Drag & drop files or an entire code folder here, or use Upload above."
+                                : "Open a folder created by a maintainer to upload files."}
                         </p>
                     </div>
                 ) : (
-                    filteredFiles.map((item) => (
-                        <div key={item.id} style={styles.itemRow}>
+                    visibleItems.map((item) => {
+                        const itemFolder = isGlobalSearchActive ? item.parentPath || "" : currentFolder;
+                        const itemMeta = item.meta || metaMap.get(item.relativePath) || null;
+                        const previewable = item.type !== "folder" && canPreviewFileName(item.name);
+                        const isSelected = selectedIds.has(item.id);
+                        const canEditNote =
+                            metaSupported &&
+                            item.type !== "folder" &&
+                            (isMaintainer || itemMeta?.uploadedBy === userId || !itemMeta);
+
+                        return (
                             <div
+                                key={item.id}
+                                className="files-row"
                                 style={{
-                                    ...styles.itemLeft,
-                                    cursor: item.type === "folder" || item.type === "file" || item.type === "archive"
-                                        ? "pointer"
-                                        : "default",
+                                    ...styles.itemRow,
+                                    ...(isSelected ? styles.itemRowSelected : {}),
                                 }}
-                                onClick={() => {
-                                    if (item.type === "folder" && renamingId !== item.id) {
-                                        setSearchQuery("");
-                                        setCurrentFolder(
-                                            currentFolder
-                                                ? `${currentFolder}/${item.name}`
-                                                : item.name
-                                        );
-                                    } else if (item.type !== "folder" && renamingId !== item.id) {
-                                        if (canPreviewFile(item.name)) {
-                                            handleOpenFile(item);
-                                        } else {
-                                            handleDownload(item.name);
-                                        }
-                                    }
-                                }}
-                                title={
-                                    item.type === "folder"
-                                        ? "Open folder"
-                                        : canPreviewFile(item.name)
-                                        ? "Click to preview file"
-                                        : "Click to download file"
-                                }
                             >
-                                <div style={styles.itemIconWrapper}>
-                                    {item.type === "folder" ? (
-                                        <svg
-                                            width="22"
-                                            height="22"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                        >
-                                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                                        </svg>
-                                    ) : item.type === "archive" ? (
-                                        <svg
-                                            width="22"
-                                            height="22"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                        >
-                                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                                            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                                            <line x1="12" y1="22.08" x2="12" y2="12" />
-                                        </svg>
-                                    ) : (
-                                        <svg
-                                            width="22"
-                                            height="22"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                        >
-                                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                            <polyline points="14 2 14 8 20 8" />
-                                            <line x1="16" y1="13" x2="8" y2="13" />
-                                            <line x1="16" y1="17" x2="8" y2="17" />
-                                        </svg>
-                                    )}
+                                {!isGlobalSearchActive && (
+                                    <input
+                                        type="checkbox"
+                                        checked={isSelected}
+                                        onChange={() => toggleSelect(item.id)}
+                                        aria-label={`Select ${item.name}`}
+                                        style={styles.checkbox}
+                                    />
+                                )}
+
+                                <div
+                                    style={styles.itemMain}
+                                    onClick={() => {
+                                        if (renamingId === item.id) return;
+                                        if (item.type === "folder") {
+                                            setSearchQuery("");
+                                            setSearchScope("folder");
+                                            setCurrentFolder(item.relativePath);
+                                        } else {
+                                            handleOpenFile(item, itemFolder);
+                                        }
+                                    }}
+                                    title={
+                                        item.type === "folder"
+                                            ? "Open folder"
+                                            : previewable
+                                              ? "Click to preview file"
+                                              : "Click to download file"
+                                    }
+                                >
+                                    <div
+                                        style={{
+                                            ...styles.iconTile,
+                                            ...(item.type === "folder" ? styles.iconTileFolder : {}),
+                                        }}
+                                    >
+                                        {item.type === "folder" ? (
+                                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                                            </svg>
+                                        ) : item.category === "code" ? (
+                                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                <polyline points="16 18 22 12 16 6" />
+                                                <polyline points="8 6 2 12 8 18" />
+                                            </svg>
+                                        ) : item.category === "images" ? (
+                                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                <rect x="3" y="3" width="18" height="18" rx="2" />
+                                                <circle cx="8.5" cy="8.5" r="1.5" />
+                                                <polyline points="21 15 16 10 5 21" />
+                                            </svg>
+                                        ) : item.type === "archive" ? (
+                                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                                                <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                                                <line x1="12" y1="22.08" x2="12" y2="12" />
+                                            </svg>
+                                        ) : (
+                                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                                <polyline points="14 2 14 8 20 8" />
+                                                <line x1="16" y1="13" x2="8" y2="13" />
+                                                <line x1="16" y1="17" x2="8" y2="17" />
+                                            </svg>
+                                        )}
+                                    </div>
+
+                                    <div style={styles.itemDetails}>
+                                        {renamingId === item.id ? (
+                                            <div
+                                                style={styles.renameRow}
+                                                onClick={(e) => e.stopPropagation()}
+                                            >
+                                                <input
+                                                    autoFocus
+                                                    value={renameValue}
+                                                    disabled={actionLoading}
+                                                    onChange={(e) => setRenameValue(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === "Enter") handleSaveRename(item);
+                                                        if (e.key === "Escape") setRenamingId(null);
+                                                    }}
+                                                    style={styles.renameInput}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSaveRename(item)}
+                                                    disabled={actionLoading}
+                                                    style={styles.renameSaveBtn}
+                                                >
+                                                    Save
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setRenamingId(null)}
+                                                    disabled={actionLoading}
+                                                    style={styles.renameCancelBtn}
+                                                >
+                                                    Cancel
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div style={styles.itemNameRow}>
+                                                    <span style={styles.itemName}>{item.name}</span>
+                                                    {isGlobalSearchActive && item.parentPath && (
+                                                        <span style={styles.pathBadge}>/{item.parentPath}</span>
+                                                    )}
+                                                </div>
+                                                <div style={styles.itemMetaRow}>
+                                                    <span>
+                                                        {item.type === "folder"
+                                                            ? "Folder"
+                                                            : formatFileSize(item.size)}
+                                                    </span>
+                                                    {item.updatedAt && (
+                                                        <span>· {formatShortDate(item.updatedAt)}</span>
+                                                    )}
+                                                    {itemMeta?.uploaderName && (
+                                                        <span>· by {itemMeta.uploaderName}</span>
+                                                    )}
+                                                    {itemMeta?.note && (
+                                                        <span style={styles.noteChip} title={itemMeta.note}>
+                                                            {itemMeta.note}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
                                 </div>
 
-                                <div style={styles.itemDetails}>
-                                    {renamingId === item.id ? (
-                                        <div
-                                            style={styles.renameContainer}
-                                            onClick={(e) => e.stopPropagation()}
-                                        >
-                                            <input
-                                                autoFocus
-                                                value={renameValue}
-                                                disabled={actionLoading}
-                                                onChange={(e) => setRenameValue(e.target.value)}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter") handleSaveRename(item);
-                                                    if (e.key === "Escape") setRenamingId(null);
-                                                }}
-                                                style={styles.renameInput}
-                                            />
+                                {/* Inline Row Delete Confirmation OR Action Menu */}
+                                <div style={styles.itemRight}>
+                                    {confirmDeleteId === item.id ? (
+                                        <div style={styles.inlineConfirm} onClick={(e) => e.stopPropagation()}>
                                             <button
                                                 type="button"
-                                                onClick={() => handleSaveRename(item)}
+                                                onClick={() => handleConfirmDelete(item, itemFolder)}
                                                 disabled={actionLoading}
-                                                style={styles.renameSaveBtn}
+                                                style={styles.confirmDangerBtn}
                                             >
-                                                Save
+                                                Delete
                                             </button>
                                             <button
                                                 type="button"
-                                                onClick={() => setRenamingId(null)}
+                                                onClick={() => setConfirmDeleteId(null)}
                                                 disabled={actionLoading}
                                                 style={styles.renameCancelBtn}
                                             >
@@ -692,549 +1463,1048 @@ export default function FilesTab({ projectId, userId, membership }) {
                                         </div>
                                     ) : (
                                         <>
-                                            <div style={styles.itemName}>
-                                                {item.name}
-                                                {item.type === "folder" && (
-                                                    <span style={styles.folderHint}> (click to open)</span>
-                                                )}
-                                            </div>
-                                            <div style={styles.itemSubtitle}>
-                                                {item.type === "folder"
-                                                    ? "Folder"
-                                                    : item.size
-                                                    ? `${(item.size / 1024).toFixed(1)} KB`
-                                                    : "File"}
-                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setActiveMenuId(activeMenuId === item.id ? null : item.id);
+                                                }}
+                                                className="files-btn-secondary"
+                                                style={styles.moreBtn}
+                                                title="More options"
+                                                aria-label={`Options for ${item.name}`}
+                                            >
+                                                ⋯
+                                            </button>
+
+                                            {activeMenuId === item.id && (
+                                                <div
+                                                    style={styles.dropdownMenu}
+                                                    onClick={(e) => e.stopPropagation()}
+                                                >
+                                                    {previewable && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenFile(item, itemFolder)}
+                                                            className="files-menu-item"
+                                                            style={styles.dropdownItemBtn}
+                                                        >
+                                                            Preview
+                                                        </button>
+                                                    )}
+                                                    {item.type !== "folder" ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDownload(item.name, itemFolder)}
+                                                            className="files-menu-item"
+                                                            style={styles.dropdownItemBtn}
+                                                        >
+                                                            Download
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                handleDownloadFolderZip(item.relativePath, item.name)
+                                                            }
+                                                            className="files-menu-item"
+                                                            style={styles.dropdownItemBtn}
+                                                        >
+                                                            Download ZIP
+                                                        </button>
+                                                    )}
+                                                    {canEditNote && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setNoteModalItem(item);
+                                                                setNoteDraft(itemMeta?.note || "");
+                                                                setActiveMenuId(null);
+                                                            }}
+                                                            className="files-menu-item"
+                                                            style={styles.dropdownItemBtn}
+                                                        >
+                                                            {itemMeta?.note ? "Edit Note" : "Add Note"}
+                                                        </button>
+                                                    )}
+                                                    {isMaintainer && !isGlobalSearchActive && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openMoveModal([item])}
+                                                            className="files-menu-item"
+                                                            style={styles.dropdownItemBtn}
+                                                        >
+                                                            Move to…
+                                                        </button>
+                                                    )}
+                                                    {isMaintainer && !isGlobalSearchActive && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setRenameValue(item.name);
+                                                                setRenamingId(item.id);
+                                                                setActiveMenuId(null);
+                                                            }}
+                                                            className="files-menu-item"
+                                                            style={styles.dropdownItemBtn}
+                                                        >
+                                                            Rename
+                                                        </button>
+                                                    )}
+                                                    {isMaintainer && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setActiveMenuId(null);
+                                                                setConfirmDeleteId(item.id);
+                                                            }}
+                                                            className="files-menu-item"
+                                                            style={styles.dropdownDeleteBtn}
+                                                        >
+                                                            Delete
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
                                         </>
                                     )}
                                 </div>
-
-                                {textPreviewLoading && (
-                                    <div style={styles.modalOverlay}>
-                                        <div style={styles.modalContent}>
-                                            <p style={{ margin: 0 }}>Opening {textPreview?.name || "text file"}...</p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {textPreview && (
-                                    <div style={styles.modalOverlay} onClick={() => setTextPreview(null)}>
-                                        <div style={styles.textPreviewModal} onClick={(event) => event.stopPropagation()}>
-                                            <div style={styles.textPreviewHeader}>
-                                                <strong>{textPreview.name}</strong>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setTextPreview(null)}
-                                                    style={styles.closePreviewButton}
-                                                    aria-label="Close preview"
-                                                >
-                                                    ×
-                                                </button>
-                                            </div>
-                                            <pre style={styles.textPreviewContent}>{textPreview.content}</pre>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {docxPreview && (
-                                    <div style={styles.modalOverlay} onClick={() => setDocxPreview(null)}>
-                                        <div style={styles.docxPreviewModal} onClick={(event) => event.stopPropagation()}>
-                                            <div style={styles.textPreviewHeader}>
-                                                <strong>{docxPreview.name}</strong>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setDocxPreview(null)}
-                                                    style={styles.closePreviewButton}
-                                                    aria-label="Close preview"
-                                                >
-                                                    ×
-                                                </button>
-                                            </div>
-                                            <article
-                                                style={styles.docxPreviewContent}
-                                                dangerouslySetInnerHTML={{ __html: docxPreview.html }}
-                                            />
-                                        </div>
-                                    </div>
-                                )}
                             </div>
-
-                            {(item.type !== "folder" || canManageFolders) && (
-                            <div style={styles.itemRight}>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setActiveMenuId(activeMenuId === item.id ? null : item.id);
-                                    }}
-                                    style={styles.moreBtn}
-                                    title="Options"
-                                >
-                                    ⋯
-                                </button>
-
-                                {activeMenuId === item.id && (
-                                    <div
-                                        style={styles.dropdownMenu}
-                                        onClick={(e) => e.stopPropagation()}
-                                    >
-                                        {canManageFolders && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setRenameValue(item.name);
-                                                    setRenamingId(item.id);
-                                                    setActiveMenuId(null);
-                                                }}
-                                                style={styles.dropdownItemBtn}
-                                            >
-                                                Rename
-                                            </button>
-                                        )}
-                                        {item.type !== "folder" && canPreviewFile(item.name) && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleOpenFile(item)}
-                                                style={styles.dropdownItemBtn}
-                                            >
-                                                Open
-                                            </button>
-                                        )}
-                                        {item.type !== "folder" && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDownload(item.name)}
-                                                style={styles.dropdownItemBtn}
-                                            >
-                                                Download
-                                            </button>
-                                        )}
-                                        {canManageFolders && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteItem(item)}
-                                                style={styles.dropdownDeleteBtn}
-                                            >
-                                                Delete
-                                            </button>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                            )}
-                        </div>
-                    ))
+                        );
+                    })
                 )}
             </div>
+
+            {/* Auto-Rendered README.md Card (GitHub-style) */}
+            {readmeData && !isGlobalSearchActive && (
+                <section style={styles.readmeCard}>
+                    <div style={styles.readmeHeader}>
+                        <strong style={styles.readmeTitle}>{readmeData.name}</strong>
+                        <button
+                            type="button"
+                            onClick={() => setReadmeCollapsed((c) => !c)}
+                            style={styles.readmeToggle}
+                        >
+                            {readmeCollapsed ? "Show" : "Collapse"}
+                        </button>
+                    </div>
+                    {!readmeCollapsed && (
+                        <article
+                            className="files-readme-prose"
+                            style={styles.readmeBody}
+                            dangerouslySetInnerHTML={{ __html: readmeData.html }}
+                        />
+                    )}
+                </section>
+            )}
+
+            {/* New Folder Modal */}
+            {showNewFolderModal && (
+                <div style={styles.modalOverlay} onClick={() => !actionLoading && setShowNewFolderModal(false)}>
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        style={styles.modalContent}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <h4 style={styles.modalTitle}>New Folder</h4>
+                        <p style={styles.modalDesc}>
+                            Creating inside <strong>{currentFolder ? `/${currentFolder}` : "Project Root"}</strong>
+                        </p>
+                        <form onSubmit={handleCreateFolder}>
+                            <input
+                                autoFocus
+                                value={newFolderName}
+                                onChange={(e) => setNewFolderName(e.target.value)}
+                                placeholder="e.g. components"
+                                style={styles.modalInput}
+                                disabled={actionLoading}
+                            />
+                            <div style={styles.modalActions}>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowNewFolderModal(false)}
+                                    style={styles.secondaryBtn}
+                                    disabled={actionLoading}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={!newFolderName.trim() || actionLoading}
+                                    style={styles.primaryBtn}
+                                >
+                                    {actionLoading ? "Creating..." : "Create Folder"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Move to Folder Modal */}
+            {moveModalItems && (
+                <div style={styles.modalOverlay} onClick={() => !actionLoading && setMoveModalItems(null)}>
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        style={styles.modalContent}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <h4 style={styles.modalTitle}>
+                            Move {moveModalItems.length === 1 ? `"${moveModalItems[0].name}"` : `${moveModalItems.length} items`}
+                        </h4>
+                        <p style={styles.modalDesc}>Choose a destination folder inside this project:</p>
+                        <form onSubmit={handleConfirmMove}>
+                            {loadingFolders ? (
+                                <p style={styles.modalDesc}>Loading folders...</p>
+                            ) : (
+                                <select
+                                    value={moveDest}
+                                    onChange={(e) => setMoveDest(e.target.value)}
+                                    style={styles.modalInput}
+                                    disabled={actionLoading}
+                                >
+                                    <option value="">/ (Project Root)</option>
+                                    {availableFolders
+                                        .filter((folderPath) => {
+                                            if (folderPath === currentFolder) return false;
+                                            return !moveModalItems.some(
+                                                (item) =>
+                                                    item.type === "folder" &&
+                                                    (folderPath === item.relativePath ||
+                                                        folderPath.startsWith(`${item.relativePath}/`))
+                                            );
+                                        })
+                                        .map((folderPath) => (
+                                            <option key={folderPath} value={folderPath}>
+                                                /{folderPath}
+                                            </option>
+                                        ))}
+                                </select>
+                            )}
+                            <div style={styles.modalActions}>
+                                <button
+                                    type="button"
+                                    onClick={() => setMoveModalItems(null)}
+                                    style={styles.secondaryBtn}
+                                    disabled={actionLoading}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={loadingFolders || actionLoading || moveDest === currentFolder}
+                                    style={styles.primaryBtn}
+                                >
+                                    {actionLoading ? "Moving..." : "Move Here"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Edit File Note Modal */}
+            {noteModalItem && (
+                <div style={styles.modalOverlay} onClick={() => !actionLoading && setNoteModalItem(null)}>
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        style={styles.modalContent}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <h4 style={styles.modalTitle}>File Note — {noteModalItem.name}</h4>
+                        <p style={styles.modalDesc}>
+                            Add a short version or context note visible to teammates.
+                        </p>
+                        <form onSubmit={handleSaveNote}>
+                            <input
+                                autoFocus
+                                value={noteDraft}
+                                maxLength={200}
+                                onChange={(e) => setNoteDraft(e.target.value)}
+                                placeholder="e.g. Fixed edge case in mergeSort()"
+                                style={styles.modalInput}
+                                disabled={actionLoading}
+                            />
+                            <div style={styles.modalActions}>
+                                <button
+                                    type="button"
+                                    onClick={() => setNoteModalItem(null)}
+                                    style={styles.secondaryBtn}
+                                    disabled={actionLoading}
+                                >
+                                    Cancel
+                                </button>
+                                <button type="submit" disabled={actionLoading} style={styles.primaryBtn}>
+                                    {actionLoading ? "Saving..." : "Save Note"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Duplicate File Conflict Modal */}
+            {conflictPrompt && (
+                <div style={styles.modalOverlay}>
+                    <div role="dialog" aria-modal="true" style={styles.modalContent}>
+                        <h4 style={styles.modalTitle}>File Already Exists</h4>
+                        <p style={styles.modalDesc}>
+                            <strong>{conflictPrompt.fileName}</strong> already exists in{" "}
+                            <strong>{conflictPrompt.folderPath ? `/${conflictPrompt.folderPath}` : "Project Root"}</strong>.
+                            How would you like to proceed?
+                        </p>
+                        <label style={styles.conflictCheckRow}>
+                            <input
+                                type="checkbox"
+                                checked={applyConflictAll}
+                                onChange={(e) => setApplyConflictAll(e.target.checked)}
+                                style={styles.checkbox}
+                            />
+                            <span>Apply to remaining conflicts in this upload</span>
+                        </label>
+                        <div style={styles.modalActions}>
+                            <button
+                                type="button"
+                                onClick={() => resolveConflictDecision("skip")}
+                                style={styles.secondaryBtn}
+                            >
+                                Skip
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => resolveConflictDecision("keep")}
+                                style={styles.secondaryBtn}
+                            >
+                                Keep Both
+                            </button>
+                            {isMaintainer && (
+                                <button
+                                    type="button"
+                                    onClick={() => resolveConflictDecision("replace")}
+                                    style={styles.primaryBtn}
+                                >
+                                    Replace
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Single File Preview Modal (cleanly outside .map()!) */}
+            <FilePreviewModal
+                preview={preview}
+                loading={previewLoading}
+                loadingName={previewLoadingName}
+                onClose={() => {
+                    setPreview(null);
+                    setPreviewLoading(false);
+                }}
+                onDownload={
+                    preview
+                        ? () => handleDownload(preview.name, preview.folderPath)
+                        : undefined
+                }
+                onOpenExternal={
+                    preview
+                        ? () => openProjectFile(projectId, preview.folderPath, preview.name)
+                        : undefined
+                }
+            />
         </div>
     );
 }
 
 const styles = {
     card: {
-        backgroundColor: "#ffffff",
-        color: "#111827",
-        border: "1px solid #eaeaea",
-        borderRadius: "12px",
-        padding: "24px 28px",
-        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        marginBottom: "14px",
+        position: "relative",
+        backgroundColor: colors.bgSurface,
+        color: colors.textPrimary,
+        border: `1px solid ${colors.border}`,
+        borderRadius: 14,
+        padding: "20px 22px",
+        fontFamily: fonts.sans,
+        boxShadow: shadows.card,
+        transition: "border-color 140ms ease, box-shadow 140ms ease",
     },
-    header: {
+    cardDragging: {
+        borderColor: colors.primary,
+        boxShadow: `0 0 0 3px ${colors.primaryRing}`,
+    },
+    dropOverlay: {
+        position: "absolute",
+        inset: 8,
+        zIndex: 40,
+        borderRadius: 12,
+        backgroundColor: "rgba(255, 255, 255, 0.92)",
+        border: `2px dashed ${colors.primary}`,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        pointerEvents: "none",
+    },
+    dropBadge: {
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 4,
+        textAlign: "center",
+        padding: "16px 24px",
+        fontSize: 14,
+        color: colors.textPrimary,
+    },
+    topRow: {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        marginBottom: "14px",
+        gap: 12,
+        flexWrap: "wrap",
+        marginBottom: 12,
     },
-    breadcrumb: {
+    breadcrumbs: {
         display: "flex",
         alignItems: "center",
-        gap: "10px",
+        flexWrap: "wrap",
+        gap: 2,
+        minWidth: 0,
     },
-    backBtn: {
+    crumbGroup: {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 2,
+    },
+    crumbSep: {
+        color: colors.textPlaceholder,
+        fontSize: 13,
+        padding: "0 2px",
+    },
+    crumbBtn: {
+        border: 0,
         background: "transparent",
-        border: "1px solid #e5e7eb",
-        borderRadius: "0px",
-        padding: "4px 10px",
-        fontSize: "12px",
-        fontWeight: "500",
-        color: "#111827",
+        padding: "4px 7px",
+        borderRadius: 7,
+        fontSize: 13.5,
+        fontFamily: fonts.sans,
         cursor: "pointer",
+        transition: "background-color 120ms ease, color 120ms ease",
     },
-    pathText: {
-        fontSize: "14px",
-        fontWeight: "600",
-        color: "#374151",
+    toolbarActions: {
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        flexWrap: "wrap",
+    },
+    primaryBtn: {
+        minHeight: 34,
+        padding: "6px 12px",
+        fontSize: 12.5,
+        fontWeight: 600,
+        fontFamily: fonts.sans,
+        color: "#FFFFFF",
+        backgroundColor: colors.primary,
+        border: `1px solid ${colors.primary}`,
+        borderRadius: 8,
+        cursor: "pointer",
+        boxShadow: shadows.buttonPrimary,
+        transition: "all 120ms ease",
+    },
+    secondaryBtn: {
+        minHeight: 34,
+        padding: "6px 11px",
+        fontSize: 12.5,
+        fontWeight: 600,
+        fontFamily: fonts.sans,
+        color: colors.textSecondary,
+        backgroundColor: colors.bgSurface,
+        border: `1px solid ${colors.border}`,
+        borderRadius: 8,
+        cursor: "pointer",
+        transition: "all 120ms ease",
     },
     iconBtn: {
-        background: "transparent",
-        border: "none",
-        color: "#6b7280",
-        cursor: "pointer",
-        padding: "6px",
-        display: "flex",
+        width: 34,
+        height: 34,
+        padding: 0,
+        display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
+        fontSize: 15,
+        color: colors.textSecondary,
+        backgroundColor: colors.bgSurface,
+        border: `1px solid ${colors.border}`,
+        borderRadius: 8,
+        cursor: "pointer",
     },
-    errorBanner: {
-        padding: "10px 14px",
-        backgroundColor: "#fef2f2",
-        border: "1px solid #fee2e2",
-        borderRadius: "4px",
-        color: "#dc2626",
-        fontSize: "13px",
-        marginBottom: "14px",
-    },
-    uploadProgressCard: {
+    subBar: {
         display: "flex",
         alignItems: "center",
-        gap: "14px",
-        padding: "12px 16px",
-        backgroundColor: "#f9fafb",
-        border: "1px solid #e5e7eb",
-        borderRadius: "0px",
-        marginBottom: "16px",
+        justifyContent: "space-between",
+        gap: 10,
+        flexWrap: "wrap",
+        marginBottom: 12,
     },
-    uploadSpinner: {
-        width: "18px",
-        height: "18px",
-        border: "2px solid #e5e7eb",
-        borderTopColor: "#111827",
-        borderRadius: "50%",
-        animation: "filesSpin 0.75s linear infinite",
-        flexShrink: 0,
+    statsText: {
+        fontSize: 12,
+        color: colors.textMuted,
     },
-    btnSpinner: {
-        width: "18px",
-        height: "18px",
-        border: "2px solid #d1d5db",
-        borderTopColor: "#111827",
-        borderRadius: "50%",
-        animation: "filesSpin 0.75s linear infinite",
-    },
-    miniSpinner: {
-        width: "14px",
-        height: "14px",
-        border: "2px solid #d1d5db",
-        borderTopColor: "#111827",
-        borderRadius: "50%",
-        animation: "filesSpin 0.75s linear infinite",
-    },
-    uploadProgressDetails: {
-        display: "flex",
-        flexDirection: "column",
-        gap: "2px",
-    },
-    uploadProgressTitle: {
-        fontSize: "13px",
-        fontWeight: "600",
-        color: "#111827",
-    },
-    uploadProgressFileName: {
-        fontSize: "12px",
-        color: "#6b7280",
-    },
-    searchContainer: {
-        marginBottom: "16px",
-    },
-    searchInput: {
-        width: "100%",
-        boxSizing: "border-box",
-        padding: "10px 14px",
-        backgroundColor: "#ffffff",
-        border: "1px solid #e5e7eb",
-        borderRadius: "0px", // Minimalist sharp corners
-        color: "#111827",
-        fontSize: "14px",
+    uploadNoteInput: {
+        flex: "1 1 220px",
+        maxWidth: 320,
+        minHeight: 30,
+        padding: "4px 10px",
+        fontSize: 12,
+        fontFamily: fonts.sans,
+        color: colors.textPrimary,
+        backgroundColor: colors.bgSubtle,
+        border: `1px solid ${colors.border}`,
+        borderRadius: 8,
         outline: "none",
     },
-    buttonGroup: {
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        gap: "12px",
-        marginBottom: "24px",
-    },
-    // Minimalist buttons with NO rounded edges
-    actionBtn: {
-        borderRadius: "0px", // NO round edge as requested
-        border: "1px solid #e5e7eb",
-        backgroundColor: "#f9fafb",
-        color: "#111827",
-        padding: "18px 12px",
-        cursor: "pointer",
+    controlsBar: {
         display: "flex",
-        flexDirection: "column",
         alignItems: "center",
-        justifyContent: "center",
-        gap: "8px",
-        transition: "background-color 0.15s ease, border-color 0.15s ease",
+        justifyContent: "space-between",
+        gap: 8,
+        flexWrap: "wrap",
+        marginBottom: 10,
     },
-    btnIcon: {
-        color: "#4b5563",
-    },
-    btnLabel: {
-        fontSize: "13px",
-        fontWeight: "500",
-        color: "#111827",
-        letterSpacing: "0.01em",
-    },
-    list: {
+    searchGroup: {
         display: "flex",
-        flexDirection: "column",
-        gap: "14px",
+        alignItems: "center",
+        gap: 6,
+        flex: "1 1 240px",
+        minWidth: 0,
+    },
+    searchInput: {
+        flex: 1,
+        minWidth: 0,
+        minHeight: 36,
+        padding: "7px 11px",
+        fontSize: 13,
+        fontFamily: fonts.sans,
+        color: colors.textPrimary,
+        backgroundColor: colors.bgSubtle,
+        border: `1px solid ${colors.border}`,
+        borderRadius: 9,
+        outline: "none",
+    },
+    scopeToggle: {
+        display: "inline-flex",
+        padding: 2,
+        borderRadius: 8,
+        backgroundColor: colors.bgSubtle,
+        border: `1px solid ${colors.border}`,
+        flexShrink: 0,
+    },
+    scopeBtn: {
+        border: 0,
+        background: "transparent",
+        padding: "5px 9px",
+        borderRadius: 6,
+        fontSize: 11.5,
+        fontWeight: 600,
+        color: colors.textMuted,
+        cursor: "pointer",
+        fontFamily: fonts.sans,
+    },
+    scopeBtnActive: {
+        backgroundColor: colors.bgSurface,
+        color: colors.textPrimary,
+        boxShadow: shadows.card,
+    },
+    sortSelect: {
+        minHeight: 36,
+        padding: "6px 10px",
+        fontSize: 12.5,
+        fontFamily: fonts.sans,
+        color: colors.textSecondary,
+        backgroundColor: colors.bgSurface,
+        border: `1px solid ${colors.border}`,
+        borderRadius: 9,
+        outline: "none",
+        cursor: "pointer",
+    },
+    chipsRow: {
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        overflowX: "auto",
+        paddingBottom: 2,
+        marginBottom: 12,
+    },
+    chip: {
+        padding: "4px 10px",
+        borderRadius: 999,
+        fontSize: 12,
+        fontWeight: 500,
+        fontFamily: fonts.sans,
+        color: colors.textSecondary,
+        backgroundColor: colors.bgSubtle,
+        border: `1px solid ${colors.border}`,
+        cursor: "pointer",
+        whiteSpace: "nowrap",
+    },
+    chipActive: {
+        backgroundColor: colors.primary,
+        borderColor: colors.primary,
+        color: "#FFFFFF",
+        fontWeight: 600,
+    },
+    errorBanner: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        padding: "9px 12px",
+        marginBottom: 12,
+        borderRadius: 10,
+        backgroundColor: colors.dangerBg,
+        border: `1px solid ${colors.dangerBorder}`,
+        color: colors.dangerText,
+        fontSize: 12.5,
+    },
+    dismissBtn: {
+        border: 0,
+        background: "transparent",
+        color: colors.dangerText,
+        fontSize: 18,
+        cursor: "pointer",
+        lineHeight: 1,
+    },
+    successBanner: {
+        padding: "9px 12px",
+        marginBottom: 12,
+        borderRadius: 10,
+        backgroundColor: colors.successBg,
+        border: `1px solid ${colors.successBorder}`,
+        color: colors.success,
+        fontSize: 12.5,
+        fontWeight: 500,
+    },
+    progressBanner: {
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        padding: "10px 12px",
+        marginBottom: 12,
+        borderRadius: 10,
+        backgroundColor: colors.bgSubtle,
+        border: `1px solid ${colors.border}`,
+    },
+    miniSpinner: {
+        width: 16,
+        height: 16,
+        border: `2px solid ${colors.border}`,
+        borderTopColor: colors.primary,
+        borderRadius: "50%",
+        animation: "filesSpin 0.8s linear infinite",
+        flexShrink: 0,
+    },
+    progressTitle: {
+        display: "block",
+        fontSize: 12.5,
+        color: colors.textPrimary,
+    },
+    progressSub: {
+        fontSize: 11.5,
+        color: colors.textMuted,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
+    bulkBar: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+        flexWrap: "wrap",
+        padding: "8px 12px",
+        marginBottom: 12,
+        borderRadius: 10,
+        backgroundColor: colors.primarySoft,
+        border: `1px solid ${colors.borderStrong}`,
+    },
+    bulkCount: {
+        fontSize: 12.5,
+        fontWeight: 600,
+        color: colors.textPrimary,
+    },
+    bulkActions: {
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        flexWrap: "wrap",
+    },
+    bulkBtn: {
+        minHeight: 30,
+        padding: "4px 10px",
+        fontSize: 12,
+        fontWeight: 600,
+        fontFamily: fonts.sans,
+        color: colors.textPrimary,
+        backgroundColor: colors.bgSurface,
+        border: `1px solid ${colors.border}`,
+        borderRadius: 7,
+        cursor: "pointer",
+    },
+    bulkDangerBtn: {
+        minHeight: 30,
+        padding: "4px 10px",
+        fontSize: 12,
+        fontWeight: 600,
+        fontFamily: fonts.sans,
+        color: colors.danger,
+        backgroundColor: colors.bgSurface,
+        border: `1px solid ${colors.dangerBorder}`,
+        borderRadius: 7,
+        cursor: "pointer",
+    },
+    clearSelBtn: {
+        border: 0,
+        background: "transparent",
+        fontSize: 12,
+        color: colors.textMuted,
+        cursor: "pointer",
+        textDecoration: "underline",
+        fontFamily: fonts.sans,
+    },
+    listCard: {
+        border: `1px solid ${colors.border}`,
+        borderRadius: 12,
+        overflow: "visible",
+    },
+    listHeaderRow: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "8px 12px",
+        backgroundColor: colors.bgSubtle,
+        borderBottom: `1px solid ${colors.border}`,
+        borderRadius: "12px 12px 0 0",
+        fontSize: 11.5,
+        fontWeight: 600,
+        color: colors.textMuted,
+    },
+    selectAllLabel: {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 8,
+        cursor: "pointer",
+    },
+    listHeaderRight: {
+        fontSize: 11.5,
+        color: colors.textMuted,
+    },
+    checkbox: {
+        accentColor: colors.primary,
+        cursor: "pointer",
+        flexShrink: 0,
     },
     itemRow: {
         display: "flex",
         alignItems: "center",
-        justifyContent: "space-between",
-        padding: "10px 0",
-        borderBottom: "1px solid #f3f4f6",
-        position: "relative",
+        gap: 10,
+        padding: "10px 12px",
+        borderBottom: `1px solid ${colors.borderSubtle}`,
+        transition: "background-color 110ms ease",
     },
-    itemLeft: {
+    itemRowSelected: {
+        backgroundColor: colors.primarySoft,
+    },
+    itemMain: {
         display: "flex",
         alignItems: "center",
-        gap: "14px",
+        gap: 11,
         flex: 1,
+        minWidth: 0,
+        cursor: "pointer",
     },
-    itemIconWrapper: {
-        color: "#4b5563",
+    iconTile: {
+        width: 34,
+        height: 34,
+        borderRadius: 9,
+        backgroundColor: colors.bgSubtle,
+        border: `1px solid ${colors.border}`,
+        color: colors.textSecondary,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,
     },
+    iconTileFolder: {
+        backgroundColor: colors.primarySoft,
+        color: colors.textPrimary,
+    },
     itemDetails: {
-        display: "flex",
-        flexDirection: "column",
-        gap: "2px",
+        minWidth: 0,
         flex: 1,
     },
-    itemName: {
-        fontSize: "14px",
-        fontWeight: "600",
-        color: "#111827",
-    },
-    folderHint: {
-        fontSize: "12px",
-        fontWeight: "normal",
-        color: "#9ca3af",
-    },
-    itemSubtitle: {
-        fontSize: "12px",
-        color: "#6b7280",
-    },
-    renameContainer: {
+    itemNameRow: {
         display: "flex",
         alignItems: "center",
-        gap: "8px",
-        width: "100%",
-        maxWidth: "360px",
+        gap: 7,
+        minWidth: 0,
+        flexWrap: "wrap",
+    },
+    itemName: {
+        fontSize: 13.5,
+        fontWeight: 600,
+        color: colors.textPrimary,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
+    pathBadge: {
+        fontFamily: fonts.mono,
+        fontSize: 11,
+        padding: "1px 6px",
+        borderRadius: 6,
+        backgroundColor: colors.bgSubtle,
+        border: `1px solid ${colors.border}`,
+        color: colors.textMuted,
+    },
+    itemMetaRow: {
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        marginTop: 2,
+        fontSize: 11.5,
+        color: colors.textMuted,
+        flexWrap: "wrap",
+    },
+    noteChip: {
+        fontSize: 11,
+        padding: "1px 7px",
+        borderRadius: 999,
+        backgroundColor: colors.bgSubtle,
+        border: `1px solid ${colors.borderSubtle}`,
+        color: colors.textSecondary,
+        maxWidth: 240,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
+    renameRow: {
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        flexWrap: "wrap",
     },
     renameInput: {
-        flex: 1,
-        padding: "6px 10px",
-        fontSize: "13px",
-        border: "1px solid #d1d5db",
-        borderRadius: "0px",
+        padding: "5px 9px",
+        fontSize: 13,
+        fontFamily: fonts.sans,
+        border: `1.5px solid ${colors.primary}`,
+        borderRadius: 7,
         outline: "none",
+        color: colors.textPrimary,
+        backgroundColor: colors.bgSurface,
     },
     renameSaveBtn: {
-        padding: "6px 12px",
-        fontSize: "12px",
-        fontWeight: "600",
-        backgroundColor: "#111827",
-        color: "#ffffff",
-        border: "none",
-        borderRadius: "0px",
+        padding: "5px 10px",
+        fontSize: 12,
+        fontWeight: 600,
+        fontFamily: fonts.sans,
+        backgroundColor: colors.primary,
+        color: "#FFFFFF",
+        border: 0,
+        borderRadius: 7,
         cursor: "pointer",
     },
     renameCancelBtn: {
-        padding: "6px 10px",
-        fontSize: "12px",
-        backgroundColor: "transparent",
-        color: "#6b7280",
-        border: "1px solid #e5e7eb",
-        borderRadius: "0px",
+        padding: "5px 9px",
+        fontSize: 12,
+        fontWeight: 500,
+        fontFamily: fonts.sans,
+        backgroundColor: colors.bgSurface,
+        color: colors.textSecondary,
+        border: `1px solid ${colors.border}`,
+        borderRadius: 7,
         cursor: "pointer",
     },
     itemRight: {
         position: "relative",
+        flexShrink: 0,
+    },
+    inlineConfirm: {
+        display: "flex",
+        alignItems: "center",
+        gap: 5,
+    },
+    confirmDangerBtn: {
+        minHeight: 30,
+        padding: "4px 10px",
+        fontSize: 12,
+        fontWeight: 600,
+        fontFamily: fonts.sans,
+        backgroundColor: colors.danger,
+        color: "#FFFFFF",
+        border: `1px solid ${colors.danger}`,
+        borderRadius: 7,
+        cursor: "pointer",
     },
     moreBtn: {
-        background: "transparent",
-        border: "none",
-        color: "#9ca3af",
-        fontSize: "20px",
+        width: 30,
+        height: 30,
+        borderRadius: 7,
+        border: `1px solid transparent`,
+        backgroundColor: "transparent",
+        color: colors.textMuted,
+        fontSize: 16,
         cursor: "pointer",
-        padding: "4px 8px",
-        lineHeight: "1",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
     },
     dropdownMenu: {
         position: "absolute",
         right: 0,
-        top: "28px",
-        backgroundColor: "#ffffff",
-        border: "1px solid #e5e7eb",
-        borderRadius: "0px",
-        padding: "4px 0",
-        zIndex: 20,
-        minWidth: "140px",
-        boxShadow: "0 4px 14px rgba(0,0,0,0.1)",
-        display: "flex",
-        flexDirection: "column",
+        top: "calc(100% + 4px)",
+        zIndex: 60,
+        minWidth: 148,
+        padding: 5,
+        backgroundColor: colors.bgSurface,
+        border: `1px solid ${colors.border}`,
+        borderRadius: 10,
+        boxShadow: shadows.popover,
+        display: "grid",
+        gap: 2,
     },
     dropdownItemBtn: {
         width: "100%",
+        padding: "7px 10px",
+        border: 0,
+        borderRadius: 7,
+        backgroundColor: "transparent",
+        color: colors.textPrimary,
+        fontSize: 12.5,
+        fontWeight: 500,
+        fontFamily: fonts.sans,
         textAlign: "left",
-        background: "transparent",
-        border: "none",
-        color: "#111827",
-        padding: "8px 14px",
-        fontSize: "13px",
         cursor: "pointer",
-        borderRadius: "0px",
     },
     dropdownDeleteBtn: {
         width: "100%",
+        padding: "7px 10px",
+        border: 0,
+        borderRadius: 7,
+        backgroundColor: "transparent",
+        color: colors.danger,
+        fontSize: 12.5,
+        fontWeight: 600,
+        fontFamily: fonts.sans,
         textAlign: "left",
-        background: "transparent",
-        border: "none",
-        color: "#dc2626",
-        padding: "8px 14px",
-        fontSize: "13px",
         cursor: "pointer",
-        borderRadius: "0px",
     },
     empty: {
         padding: "36px 20px",
         textAlign: "center",
-        backgroundColor: "#fafafa",
-        border: "1px dashed #e5e7eb",
-        borderRadius: "8px",
+    },
+    emptyTitle: {
+        margin: 0,
+        fontSize: 14,
+        fontWeight: 600,
+        color: colors.textSecondary,
+    },
+    emptySub: {
+        margin: "6px 0 0",
+        fontSize: 12.5,
+        color: colors.textMuted,
+    },
+    readmeCard: {
+        marginTop: 16,
+        borderRadius: 12,
+        border: `1px solid ${colors.border}`,
+        overflow: "hidden",
+        backgroundColor: colors.bgSurface,
+    },
+    readmeHeader: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "10px 14px",
+        backgroundColor: colors.bgSubtle,
+        borderBottom: `1px solid ${colors.border}`,
+    },
+    readmeTitle: {
+        fontSize: 13,
+        fontFamily: fonts.mono,
+        color: colors.textPrimary,
+    },
+    readmeToggle: {
+        border: 0,
+        background: "transparent",
+        fontSize: 12,
+        fontWeight: 600,
+        color: colors.textSecondary,
+        cursor: "pointer",
+        textDecoration: "underline",
+        fontFamily: fonts.sans,
+    },
+    readmeBody: {
+        padding: "16px 20px",
     },
     modalOverlay: {
         position: "fixed",
         inset: 0,
-        backgroundColor: "rgba(0,0,0,0.35)",
+        zIndex: 1100,
+        backgroundColor: colors.overlay,
+        backdropFilter: "blur(4px)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        zIndex: 100,
+        padding: 16,
     },
     modalContent: {
-        backgroundColor: "#ffffff",
-        border: "1px solid #eaeaea",
-        borderRadius: "0px", // Minimalist sharp corners
-        padding: "24px",
-        width: "320px",
-        color: "#111827",
-        boxShadow: "0 10px 25px rgba(0,0,0,0.1)",
-    },
-    textPreviewModal: {
-        display: "flex",
-        flexDirection: "column",
-        width: "min(900px, calc(100vw - 32px))",
-        height: "min(720px, calc(100vh - 48px))",
-        backgroundColor: "#ffffff",
-        borderRadius: "10px",
-        overflow: "hidden",
-        boxShadow: "0 10px 30px rgba(0,0,0,0.2)",
-    },
-    textPreviewHeader: {
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "14px 18px",
-        borderBottom: "1px solid #e5e7eb",
-        color: "#111827",
-    },
-    closePreviewButton: {
-        border: "none",
-        background: "transparent",
-        color: "#6b7280",
-        fontSize: "24px",
-        lineHeight: 1,
-        cursor: "pointer",
-    },
-    textPreviewContent: {
-        flex: 1,
-        overflow: "auto",
-        margin: 0,
-        padding: "18px",
-        backgroundColor: "#111827",
-        color: "#e5e7eb",
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-        fontSize: "13px",
-        lineHeight: 1.6,
-        whiteSpace: "pre-wrap",
-        overflowWrap: "anywhere",
-    },
-    docxPreviewModal: {
-        display: "flex",
-        flexDirection: "column",
-        width: "min(900px, calc(100vw - 32px))",
-        height: "min(720px, calc(100vh - 48px))",
-        backgroundColor: "#ffffff",
-        borderRadius: "10px",
-        overflow: "hidden",
-        boxShadow: "0 10px 30px rgba(0,0,0,0.2)",
-    },
-    docxPreviewContent: {
-        flex: 1,
-        overflow: "auto",
-        padding: "32px",
-        color: "#111827",
-        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        fontSize: "15px",
-        lineHeight: 1.6,
-        backgroundColor: "#f9fafb",
+        width: "100%",
+        maxWidth: 420,
+        padding: 22,
+        borderRadius: 14,
+        backgroundColor: colors.bgSurface,
+        border: `1px solid ${colors.border}`,
+        boxShadow: shadows.modal,
     },
     modalTitle: {
-        margin: "0 0 16px 0",
-        fontSize: "16px",
-        fontWeight: "600",
+        margin: "0 0 6px",
+        fontSize: 16.5,
+        fontWeight: 600,
+        color: colors.textPrimary,
     },
     modalDesc: {
-        fontSize: "13px",
-        color: "#6b7280",
-        lineHeight: "1.5",
-        margin: "0 0 20px 0",
+        margin: "0 0 14px",
+        fontSize: 13,
+        color: colors.textMuted,
+        lineHeight: 1.45,
     },
     modalInput: {
         width: "100%",
         boxSizing: "border-box",
-        padding: "10px 12px",
-        backgroundColor: "#ffffff",
-        border: "1px solid #d1d5db",
-        borderRadius: "0px",
-        color: "#111827",
-        fontSize: "14px",
+        minHeight: 40,
+        padding: "9px 12px",
+        fontSize: 13.5,
+        fontFamily: fonts.sans,
+        color: colors.textPrimary,
+        backgroundColor: colors.bgSurface,
+        border: `1.5px solid ${colors.border}`,
+        borderRadius: 9,
         outline: "none",
-        marginBottom: "16px",
+    },
+    conflictCheckRow: {
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        fontSize: 12.5,
+        color: colors.textSecondary,
+        marginBottom: 14,
+        cursor: "pointer",
     },
     modalActions: {
         display: "flex",
         justifyContent: "flex-end",
-        gap: "10px",
-    },
-    modalCancelBtn: {
-        background: "transparent",
-        border: "1px solid #e5e7eb",
-        borderRadius: "0px",
-        color: "#6b7280",
-        padding: "8px 14px",
-        fontSize: "13px",
-        cursor: "pointer",
-    },
-    modalCreateBtn: {
-        background: "#111827",
-        border: "none",
-        borderRadius: "0px",
-        color: "#ffffff",
-        padding: "8px 16px",
-        fontSize: "13px",
-        fontWeight: "500",
-        cursor: "pointer",
+        gap: 8,
+        marginTop: 18,
     },
 };
